@@ -423,10 +423,10 @@ semicolon. */
         return NOTES;
     }
 <notes>\| {
-        return NABC_MAJOR_CUT;
+        return NABC_NEXT;
     }
 <notes>& {
-        return NABC_MINOR_CUT;
+        return NABC_CYCLE;
     }
 <notes>\) {
         BEGIN(score);
