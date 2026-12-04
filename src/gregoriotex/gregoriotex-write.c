@@ -2,7 +2,7 @@
  * Gregorio is a program that translates gabc files to GregorioTeX
  * This file contains functions for writing GregorioTeX from Gregorio structures.
  *
- * Copyright (C) 2008-2025 The Gregorio Project (see CONTRIBUTORS.md)
+ * Copyright (C) 2008-2026 The Gregorio Project (see CONTRIBUTORS.md)
  *
  * This file is part of Gregorio.
  *
@@ -54,12 +54,6 @@ typedef struct gregoriotex_status {
 
     signed char top_height;
     signed char bottom_height;
-
-    /* indicates if there is a translation on the line */
-    bool translation; /* DEPRECATED */
-
-    /* indicates if there is "above lines text" on the line */
-    bool abovelinestext; /* DEPRECATED */
 
     bool suppressed_custos;
 } gregoriotex_status;
@@ -700,7 +694,7 @@ static const char *determine_note_glyph_name(const gregorio_note *const note,
                     true);
         }*/ /* all cases return, so this line is not hit; LCOV_EXCL_LINE */
         /* LCOV_EXCL_START */
-        gregorio_fail2(determine_note_glyph_name, "unknown queuetype: %d",
+        gregorio_fail(determine_note_glyph_name, "unknown queuetype: %d",
                 queuetype_of(note));
         return "";
         /* LCOV_EXCL_STOP */
@@ -738,7 +732,7 @@ static const char *determine_note_glyph_name(const gregorio_note *const note,
                 return SHAPE_VirgaReversaLongqueueDescendens;
             } /* all cases return, so this line is not hit; LCOV_EXCL_LINE */
             /* LCOV_EXCL_START */
-            gregorio_fail2(determine_note_glyph_name, "unknown queuetype: %d",
+            gregorio_fail(determine_note_glyph_name, "unknown queuetype: %d",
                     queuetype_of(note));
             return "";
             /* LCOV_EXCL_STOP */
@@ -784,7 +778,7 @@ static const char *determine_note_glyph_name(const gregorio_note *const note,
             return SHAPE_StrophaAuctaLongtail;
         } /* all cases return, so this line is not hit; LCOV_EXCL_LINE */
         /* LCOV_EXCL_START */
-        gregorio_fail2(determine_note_glyph_name, "unknown queuetype: %d",
+        gregorio_fail(determine_note_glyph_name, "unknown queuetype: %d",
                 queuetype_of(note));
         return "";
         /* LCOV_EXCL_STOP */
@@ -809,7 +803,7 @@ static const char *determine_note_glyph_name(const gregorio_note *const note,
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(determine_note_glyph_name,
+        gregorio_fail(determine_note_glyph_name,
                 "called with unknown shape: %s",
                 gregorio_shape_to_string(note->u.note.shape));
         return "";
@@ -1217,7 +1211,7 @@ const char *gregoriotex_determine_glyph_name(const gregorio_glyph *const glyph,
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(gregoriotex_determine_glyph_name,
+        gregorio_fail(gregoriotex_determine_glyph_name,
                 "called with unknown glyph: %s",
                 gregorio_glyph_type_to_string(glyph->u.notes.glyph_type));
         break;
@@ -1470,6 +1464,9 @@ static void gtex_print_char(FILE *f, const grewchar to_print)
     case L'-':
         fprintf(f, "\\GreHyph{}");
         break;
+    case L'~':
+        fprintf(f, "\\GreLyricTie{}");
+        break;
     default:
         gregorio_print_unichar(f, to_print);
         break;
@@ -1498,7 +1495,7 @@ static unsigned char gregoriotex_internal_style_to_gregoriotex(
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(gregoriotex_internal_style_to_gregoriotex,
+        gregorio_fail(gregoriotex_internal_style_to_gregoriotex,
                 "unrecognized style: %s", grestyle_style_to_string(style));
         return 0;
         /* LCOV_EXCL_STOP */
@@ -1660,7 +1657,7 @@ static char clef_flat_height(gregorio_clef clef, signed char line, bool flatted)
         default:
             /* not reachable unless there's a programming error */
             /* LCOV_EXCL_START */
-            gregorio_fail2(clef_flat_height, "unknown line number: %d", line);
+            gregorio_fail(clef_flat_height, "unknown line number: %d", line);
             break;
             /* LCOV_EXCL_STOP */
         }
@@ -1685,7 +1682,7 @@ static char clef_flat_height(gregorio_clef clef, signed char line, bool flatted)
         default:
             /* not reachable unless there's a programming error */
             /* LCOV_EXCL_START */
-            gregorio_fail2(clef_flat_height, "unknown line number: %d", line);
+            gregorio_fail(clef_flat_height, "unknown line number: %d", line);
             break;
             /* LCOV_EXCL_STOP */
         }
@@ -1693,7 +1690,7 @@ static char clef_flat_height(gregorio_clef clef, signed char line, bool flatted)
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(clef_flat_height, "unknown clef type: %d", clef);
+        gregorio_fail(clef_flat_height, "unknown clef type: %d", clef);
         break;
         /* LCOV_EXCL_STOP */
     }
@@ -1808,7 +1805,7 @@ static void write_bar(FILE *f, const gregorio_score *const score,
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(write_bar, "unknown bar type: %d", type);
+        gregorio_fail(write_bar, "unknown bar type: %d", type);
         break;
         /* LCOV_EXCL_STOP */
     }
@@ -1956,11 +1953,11 @@ static __inline char *suppose_low_ledger_line(const gregorio_note *const note)
 static void write_auctum_duplex(FILE *f,
         const gregorio_note *const current_note)
 {
-    char pitch = current_note->u.note.pitch;
-    char previous_pitch = 0;
+    signed char pitch = current_note->u.note.pitch;
+    signed char previous_pitch = 0;
     /* second_pitch is the second argument of the \augmentumduplex macro,
      * that's what this function is all about. */
-    char second_pitch = 0;
+    signed char second_pitch = 0;
     /* this variable will be set to 1 if we are on the note before the last
      * note of a podatus or a porrectus or a torculus resupinus */
     unsigned char special_punctum = 0;
@@ -2016,7 +2013,7 @@ static void write_punctum_mora(FILE *f, const gregorio_glyph *glyph,
     /* 0 if space is normal, 1 if there should be no space after a punctum */
     unsigned char no_space = 0;
     /* the pitch where to set the punctum */
-    char pitch = current_note->u.note.pitch;
+    signed char pitch = current_note->u.note.pitch;
     /* a variable to know if we are on a punctum inclinatum or not */
     unsigned char punctum_inclinatum = 0;
     /* a temp variable */
@@ -2187,7 +2184,7 @@ static void write_punctum_mora(FILE *f, const gregorio_glyph *glyph,
 static __inline int get_punctum_inclinatum_space_case(
         const gregorio_note *const note)
 {
-    char temp;
+    signed char temp;
 
     switch (note->u.note.shape) {
     case S_PUNCTUM_INCLINATUM_ASCENDENS:
@@ -2352,7 +2349,7 @@ static __inline void write_single_hepisema(FILE *const f, int hepisema_case,
         const gregorio_hepisema_adjustment *adj =
                 gregorio_get_hepisema_adjustment(
                         note->he_adjustment_index[orientation]);
-        char ambitus = 0;
+        signed char ambitus = 0;
         char size_arg;
 
         switch (size) {
@@ -2463,7 +2460,7 @@ static void gregoriotex_write_hepisema(FILE *const f,
 static void write_additional_line(FILE *f, int i, gtex_type type, bool bottom,
         const gregorio_note *current_note, const gregorio_score *const score)
 {
-    char ambitus = 0;
+    signed char ambitus = 0;
     gregorio_assert(current_note, write_additional_line, "called with no note",
             return);
     /* patch to get a line under the full glyph in the case of dbc (for
@@ -2724,6 +2721,7 @@ static void write_note(FILE *f, gregorio_note *note,
     }
 }
 
+/* DEPRECATED */
 static void syllable_first_type(gregorio_syllable *syllable,
         gtex_alignment *type, gtex_alteration *alteration)
 {
@@ -2975,7 +2973,7 @@ static void compute_height_extrema(const gregorio_glyph *const glyph,
         const gregorio_note *note, signed char *const top_height,
         signed char *const bottom_height)
 {
-    char height;
+    signed char height;
     /* get the minima/maxima pitches */
     for (; note; note = note->next) {
         if (note->h_episema_above) {
@@ -3553,6 +3551,7 @@ static void write_fixed_text_styles(FILE *f, gregorio_character *syllable_text,
                     (gregoriotex_ignore_style));
         }
     }
+    /* DEPRECATED: Delete the following if statement */
     if (next_syllable_text) {
         gregoriotex_next_ignore_style = gregoriotex_fix_style(
                 next_syllable_text);
@@ -3953,7 +3952,8 @@ static void write_default_end_of_element(FILE *f,
         if (next_element->type == GRE_ALT) {
             next_element = next_element->next;
         }
-        if (next_element && next_element->type == GRE_ELEMENT) {
+        if (next_element && next_element->type == GRE_ELEMENT
+                && element->u.first_glyph) {
             for (last_glyph = element->u.first_glyph; last_glyph->next;
                     last_glyph = last_glyph->next) {
                 /* iterate to find the last glyph */
@@ -4145,6 +4145,7 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
     end_of_line = is_last_of_line(syllable);
     anticipate_event(syllable, &euouae_follows, &eol_forces_custos,
             &next_euouae_id);
+    /* DEPRECATED: Delete the following if/else statement */
     if (syllable->next_syllable) {
         fprintf(f, "{%s\\GreSetNextSyllable",
                 syllable->next_syllable->forced_center?
@@ -4169,6 +4170,10 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
         write_syllable_point_and_click(f, syllable, status);
         fprintf(f, "}{{%d}{%d}}{", AT_EMPTY_SYLLABLE, ALT_NONE);
     }
+    /* After removing the above DEPRECATED lines, insert:
+    fprintf(f, "{}{");
+    write_syllable_point_and_click(f, syllable, status);
+    fprintf(f, "}{}{"); */
     if (syllable->translation) {
         if (syllable->translation_type == TR_WITH_CENTER_BEGINNING) {
             fprintf(f, "%%\n\\GreWriteTranslationWithCenterBeginning{");
@@ -4183,7 +4188,8 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
             fprintf(f, "%%\n\\GreTranslationCenterEnd %%\n");
     }
     if (syllable->abovelinestext) {
-        fprintf(f, "%%\n\\GreSetTextAboveLines{%s}%%\n",
+        fprintf(f, "%%\n\\GreSetTextAboveLines{%d}{%s}%%\n",
+                (int) syllable->abovelinestext_alignment,
                 syllable->abovelinestext);
     }
     fprintf(f, "}{%%\n");
@@ -4198,6 +4204,7 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
                 signed char high_pitch = UNDETERMINED_HEIGHT;
                 signed char low_pitch = UNDETERMINED_HEIGHT;
                 size_t i;
+                bool has_nabc = false;
                 compute_element_height_extrema(element, &high_pitch,
                         &low_pitch);
                 fixup_height_extrema(&high_pitch, &low_pitch);
@@ -4207,7 +4214,15 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
                         tex_escape_text(f, element->nabc[i]);
                         fprintf(f, "}{%d}{%d}%%\n", pitch_value(high_pitch),
                                 pitch_value(low_pitch));
+                        has_nabc = true;
                     }
+                }
+                /* If the element has NABC but no glyphs (empty GABC
+                 * snippet), flush the NABC neumes now since there will
+                 * be no \GreGlyph to trigger rendering (#1700) */
+                if (has_nabc && element->type == GRE_ELEMENT
+                        && !element->u.first_glyph) {
+                    fprintf(f, "\\GreFlushNABC%%\n");
                 }
             }
             switch (element->type) {
@@ -4276,7 +4291,8 @@ static void write_syllable(FILE *f, gregorio_syllable *syllable,
 
             case GRE_ALT:
                 if (element->texverb) {
-                    fprintf(f, "\\GreSetTextAboveLines{%s}%%\n",
+                    fprintf(f, "\\GreSetTextAboveLines{%d}{%s}%%\n",
+                            (int) element->u.misc.unpitched.info.alt_alignment,
                             gregorio_texverb(element->texverb));
                 }
                 break;
@@ -4418,7 +4434,6 @@ static void initialize_score(gregoriotex_status *const status,
 
     status->bottom_line = false;
     status->top_height = status->bottom_height = UNDETERMINED_HEIGHT;
-    status->abovelinestext = status->translation = false;
     status->suppressed_custos = false;
 
     /* first pass to compute positioning */
@@ -4437,14 +4452,6 @@ static void initialize_score(gregoriotex_status *const status,
             syllable = syllable->next_syllable) {
         int voice;
 
-        if (syllable->translation) {
-            status->translation = true;
-        }
-
-        if (syllable->abovelinestext) {
-            status->abovelinestext = true;
-        }
-
         /* simultaneously compute height extrema and determine the last "real"
          * element in each voice */
         for (voice = 0; voice < score->number_of_voices; ++voice) {
@@ -4455,10 +4462,6 @@ static void initialize_score(gregoriotex_status *const status,
                 gregorio_glyph *glyph;
 
                 switch (element->type) {
-                case GRE_ALT:
-                    status->abovelinestext = true;
-                    break;
-
                 case GRE_CUSTOS:
                     last_of_voice[voice] = element;
                     break;
@@ -4699,21 +4702,10 @@ void gregoriotex_write_score(FILE *const f, gregorio_score *const score,
     if (score->first_voice_info) {
         clef = score->first_voice_info->initial_clef;
     }
-    /* After removing deprecated arguments, this will become:
-    fprintf(f, "\\GreBeginScore{%s}{%s}{%u}{}%%\n",
+    fprintf(f, "\\GreBeginScore{%s}{%s}{%u}%%\n",
             digest_to_hex(score->digest),
             point_and_click_filename? point_and_click_filename : "",
-            score->staff_lines); */
-    fprintf(f, "\\GreBeginScore{%s}{%d}{%d}{%d}{%d}{%s}{%u}"
-            "{\\GreInitialClefPosition{%d}{%d}}%%\n", /* DEPRECATED */
-            digest_to_hex(score->digest),
-            status.top_height, /* DEPRECATED */
-            status.bottom_height, /* DEPRECATED */
-            bool_to_int(status.translation), /* DEPRECATED */
-            bool_to_int(status.abovelinestext), /* DEPRECATED */
-            point_and_click_filename? point_and_click_filename : "",
-            score->staff_lines,
-            clef.line, clef.secondary_line); /* DEPRECATED */
+            score->staff_lines);
     if (score->nabc_lines) {
         fprintf(f, "\\GreScoreNABCLines{%d}", (int)score->nabc_lines);
     }

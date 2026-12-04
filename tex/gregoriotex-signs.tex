@@ -1,6 +1,6 @@
 %GregorioTeX file.
 %
-% Copyright (C) 2007-2025 The Gregorio Project (see CONTRIBUTORS.md)
+% Copyright (C) 2007-2026 The Gregorio Project (see CONTRIBUTORS.md)
 %
 % This file is part of Gregorio.
 %
@@ -22,7 +22,7 @@
 
 \def\grebarbracewidth{.58879}%
 
-\gre@declarefileversion{gregoriotex-signs.tex}{6.1.0}% GREGORIO_VERSION
+\gre@declarefileversion{gregoriotex-signs.tex}{6.2.0}% GREGORIO_VERSION
 
 \def\gre@usestylecommon{%
   \gre@trace{gre@usestylecommon}%
@@ -110,15 +110,18 @@
   \global\let\gre@hskip\kern %
   \global\let\gre@penalty\gre@falsepenalty %
   \global\xdef\gre@insidediscretionary{\number 1}%
+  \gre@debugmsg{barspacing}{save end diff: \the\gre@dimen@enddifference}%
+  \edef\gre@saved@predisc@enddifference{\the\gre@dimen@enddifference}%
+  \gre@debugmsg{barspacing}{save last skip: \the\gre@skip@bar@lastskip}%
+  \edef\gre@saved@predisc@lastskip{\the\gre@skip@bar@lastskip}%
   \discretionary{%
-    \global\gre@lastoflinecount=1\relax % (a good magic trick)
-    \gre@debugmsg{bolshift}{discretionary pre lastoflinecount: \the\gre@lastoflinecount}%
     #2%
     }{%
-    \global\gre@lastoflinecount=2\relax % (a good magic trick)
-    \gre@debugmsg{bolshift}{discretionary post lastoflinecount: \the\gre@lastoflinecount}%
     }{%
-    \gre@debugmsg{bolshift}{discretionary no lastoflinecount: \the\gre@lastoflinecount}%
+    \gre@debugmsg{barspacing}{restore end diff: \gre@saved@predisc@enddifference}%
+    \gre@dimen@enddifference=\gre@saved@predisc@enddifference
+    \gre@debugmsg{barspacing}{restore last skip: \gre@saved@predisc@lastskip}%
+    \gre@skip@bar@lastskip=\gre@saved@predisc@lastskip
     #3%
     }%
   \global\xdef\gre@insidediscretionary{\number 0}%
@@ -135,17 +138,20 @@
 % flag for showing the clef
 \newif\ifgre@showclef%
 \gre@showcleftrue
+\newcount\gre@clef@phantomwrapper%
+\gre@clef@phantomwrapper=0\relax%
 
 \def\gresetclef#1{%
   \gre@trace{gresetclef{#1}}%
-  \IfStrEqCase{#1}{%
-    {visible}%
-      {\gre@showcleftrue}%
-    {invisible}%
-      {\gre@showcleffalse}%
-    }[% all other cases
-      \gre@error{Unrecognized option "#1" for \protect\gresetclef\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibility{#1}%
+    {\gre@showcleftrue}%
+    {\gre@showcleffalse}%
+    {\gre@clef@phantomwrapper}%
+    {\protect\gresetclef}%
+  \ifnum\gre@clef@phantomwrapper>0\relax
+    \gre@showcleftrue%
+  \fi
+  \gre@staffdimensions@reevaluate
   \gre@trace@end%
 }%
 
@@ -158,12 +164,12 @@
 \def\GreSetLinesClef#1#2#3#4#5#6#7{%
   \gre@trace{GreSetLinesClef{#1}{#2}{#3}{#4}{#5}{#6}{#7}}%
   \gre@save@clef{#1}{#2}{#4}{#5}{#6}{#7}%
-  \gre@localleftbox{%
+  \localleftbox{%
     \copy\gre@box@lines% draws the lines
     \unkern %
     \ifgre@showclef%
       \gre@skip@temp@four = \gre@space@skip@afterclefnospace\relax%
-      \hbox{\gre@typeclef{#1}{#2}{0}{#3}{#4}{#5}{#6}{#7}\gre@hskip\gre@skip@temp@four}%
+      \hbox{\gre@applyphantomwrapper{\gre@clef@phantomwrapper}{\gre@typeclef{#1}{#2}{0}{#3}{#4}{#5}{#6}{#7}\gre@hskip\gre@skip@temp@four}}%
     \else %
       \gre@skip@temp@four = \gre@space@dimen@noclefspace\relax%
       \hbox{\kern\gre@skip@temp@four}%
@@ -292,9 +298,6 @@
   \gre@trace@end%
 }%
 
-% DEPRECATED
-\def\GreInitialClefPosition#1#2{}%
-
 % macro that typesets the clef
 % arguments are :
 %% #1: the type of the clef : c or f
@@ -314,6 +317,7 @@
     \gre@update@clefwidth@current{\wd\gre@box@temp@width}%
   \fi %
   \copy\gre@box@temp@width %
+  \gre@unset@glyph@heights
   \ifcase#4 %
     \gre@skip@temp@two=\gre@space@skip@afterclefnospace\relax%
   \or %
@@ -381,12 +385,24 @@
   \ifgre@showclef%
     \ifnum\gre@count@initiallines=1\relax %
       \ifnum#7=1\relax %
-        \gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}%
+        \ifnum\gre@clef@phantomwrapper>0\relax
+          \gre@applyphantomwrapper{\gre@clef@phantomwrapper}{\gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}}%
+        \else
+          \gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}%
+        \fi
       \else %
-        \gre@typeclef{#1}{#2}{0}{2}{#3}{#4}{#5}{#6}%
+        \ifnum\gre@clef@phantomwrapper>0\relax
+          \gre@applyphantomwrapper{\gre@clef@phantomwrapper}{\gre@typeclef{#1}{#2}{0}{2}{#3}{#4}{#5}{#6}}%
+        \else
+          \gre@typeclef{#1}{#2}{0}{2}{#3}{#4}{#5}{#6}%
+        \fi
       \fi %
     \else %
-      \gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}%
+      \ifnum\gre@clef@phantomwrapper>0\relax
+        \gre@applyphantomwrapper{\gre@clef@phantomwrapper}{\gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}}%
+      \else
+        \gre@typeclef{#1}{#2}{0}{1}{#3}{#4}{#5}{#6}%
+      \fi
     \fi %
   \else%
     \gre@skip@temp@four = \gre@space@dimen@noclefspace\relax%
@@ -441,6 +457,7 @@
 \def\GreCustos#1#2{%
   \gre@trace{GreCustos{#1}{#2}}%
   \gre@in@custostrue %
+  \gre@attr@note@type=3 % custos
   \GreNoBreak %
   \ifdim\gre@skip@bar@lastskip=0pt\else % we're after a bar:
     \kern-\gre@skip@bar@lastskip %
@@ -489,7 +506,7 @@
     \kern\gre@skip@bar@lastskip %
     \GreNoBreak %
   \fi %
-  \relax %
+  \unsetattribute{\gre@attr@note@type}%
   \gre@in@custosfalse %
   \gre@trace@end%
 }%
@@ -539,7 +556,7 @@
         \GreNoBreak%
         \gre@pickcustos{#1}{0}\relax %
       }%
-      \gre@localrightbox{%
+      \localrightbox{%
         \ifgre@showlines %
           \ifnum#1<\gre@pitch@belowstaff\relax %
             \gre@additionalbottomcustoslineend %
@@ -644,12 +661,10 @@
 \gre@usecustosalterationtrue%
 \def\gresetcustosalteration#1{%
   \gre@trace{gresetcustosalteration{#1}}%
-  \IfStrEqCase{#1}{%
-    {visible}{\gre@usecustosalterationtrue}%
-    {invisible}{\gre@usecustosalterationfalse}%
-  }[% all other cases
-    \gre@error{Unrecognized option "#1" for \protect\gresetcustosalteration\MessageBreak Possible options are: 'visible' and 'invisible'}%
-  ]%
+  \gre@processvisibilitynophantom{#1}%
+    {\gre@usecustosalterationtrue}%
+    {\gre@usecustosalterationfalse}%
+    {\protect\gresetcustosalteration}%
   \gre@trace@end%
 }%
 \def\gre@custosalteration#1#2{%
@@ -658,6 +673,7 @@
     \IfStrEq{#2}{}{}{%
       \GreGlyphHeights{#1}{#1}%
       \csname Gre#2\endcsname{#1}{0}{}{}{}}%
+      \gre@unset@glyph@heights
   \fi %
   \gre@trace@end%
 }%
@@ -735,6 +751,7 @@
   \or\gre@fontchar@custosbottomlong %
   \or\gre@fontchar@custosbottommiddle %
   \fi%
+  \gre@unset@glyph@heights
   \gre@trace@end%
 }%
 
@@ -1117,18 +1134,18 @@
   \ifgre@boxing\else %
     \ifcase#2 % 0
       \gre@debugmsg{general}{save case 0}%
-      \gre@savepos %
+      \savepos
     \or % 1
       \setbox\gre@box@temp@sign=\hbox{\gre@fontchar@punctum}%
       \kern-\wd\gre@box@temp@sign %
-      \gre@savepos %
+      \savepos
       \kern\wd\gre@box@temp@sign %
     \or % 2
       \gre@debugmsg{general}{save case 2}%
       \setbox\gre@box@temp@sign=\hbox{\gre@fontchar@punctum}%
       \gre@dimen@temp@five=\wd\gre@box@temp@sign %
       \kern-.5\wd\gre@box@temp@sign %
-      \gre@savepos %
+      \savepos
       \kern.5\wd\gre@box@temp@sign %
     \fi %
     \directlua{gregoriotex.save_length(#1, #3)}%
@@ -1154,30 +1171,24 @@
   \gre@trace{gre@punctum@mora{#1}{#2}{#3}{#4}}%
   \GreNoBreak %
   \ifcase#2\relax %
-    \gre@skip@temp@four = \gre@space@skip@spacebeforesigns\relax%
-    \gre@hskip\gre@skip@temp@four%
   \or %
-    \gre@skip@temp@four = \gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
   \or %
-    % to get the widht of a punctum minus a line, we calculate the width of a flexus (with ambitus of two) minus the width of a punctum
+    % to get the width of a punctum minus a line, we calculate the width of a flexus (with ambitus of two) minus the width of a punctum
     \setbox\gre@box@temp@width=\hbox{\gre@font@music\GreCPPesQuadratumLongqueueThreeNothing}%
     \gre@dimen@temp@five=\wd\gre@box@temp@width %
     \setbox\gre@box@temp@width=\hbox{\gre@font@music\GreCPPunctum}%
     \advance\gre@dimen@temp@five by -\wd\gre@box@temp@width %
     \kern-\gre@dimen@temp@five %
-    \gre@skip@temp@four = \gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
   \or %
     \setbox\gre@box@temp@width=\hbox{\gre@font@music\GreCPPunctum}%
     \gre@dimen@temp@five=\wd\gre@box@temp@width %
     \kern-\gre@dimen@temp@five %
-    \gre@skip@temp@four = \gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
   \fi %
   \ifnum#2=0\relax %
     \global\gre@lastendswithmoratrue%
+    \gre@attr@note@type=1
   \fi %
+  \kern\gre@space@dimen@spacebeforesigns
   \ifcase#3\relax % 0
     \gre@calculate@glyphraisevalue{#1}{4}{}%
   \or% 1
@@ -1200,25 +1211,24 @@
   \GreNoBreak %
   \raise \gre@dimen@glyphraisevalue \hbox{\gre@fontchar@punctummora}%
   \GreNoBreak %
-  \ifcase#2\relax\or %
+  \ifcase#2\relax
+    \unsetattribute\gre@attr@note@type
+  \or
     \setbox\gre@box@temp@width=\hbox{\gre@fontchar@punctummora}%
     \gre@skip@temp@four = -\wd\gre@box@temp@width %
     \kern\gre@skip@temp@four%
-    \gre@skip@temp@four = -\gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
+    \kern-\gre@space@dimen@spacebeforesigns
   \or %
     \setbox\gre@box@temp@width=\hbox{\gre@fontchar@punctummora}%
     \gre@skip@temp@four = -\wd\gre@box@temp@width %
     \kern\gre@skip@temp@four%
-    \gre@skip@temp@four = -\gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
+    \kern-\gre@space@dimen@spacebeforesigns
     \kern\gre@dimen@temp@five %
   \or %
     \setbox\gre@box@temp@width=\hbox{\gre@fontchar@punctummora}%
     \gre@skip@temp@four = -\wd\gre@box@temp@width %
     \kern\gre@skip@temp@four%
-    \gre@skip@temp@four = -\gre@space@skip@spacebeforesigns\relax%
-    \kern\gre@skip@temp@four %
+    \kern-\gre@space@dimen@spacebeforesigns
     \kern\gre@dimen@temp@five %
   \fi %
   \GreNoBreak %
@@ -1362,9 +1372,11 @@
       % if it is not, we call it with 6 as second argument, it will give us the height of the rare signs (accentus, etc.) the first argument is m if the pitch is < k, otherwise it's n.
       \ifnum#1<\gre@pitch@raresign\relax %
         \gre@calculate@glyphraisevalue{\gre@pitch@raresign}{6}{}%
+        \GreGlyphHeights{\gre@pitch@raresign}{\gre@pitch@raresign}%
       \else %
         {%
           \gre@count@temp@three=\numexpr(#1 + 1)\relax %
+          \GreGlyphHeights{\gre@count@temp@three}{\gre@count@temp@three}%
           \gre@calculate@glyphraisevalue{\gre@count@temp@three}{6}{}%
         }%
       \fi %
@@ -1775,14 +1787,10 @@
 % macro for manipulating above flag
 \def\gresetlinesbehinddottedbar#1{%
   \gre@trace{gresetlinesbehinddottedbar{#1}}%
-  \IfStrEqCase{#1}{%
-    {visible}%
-      {\gre@hidedottedbarlinesfalse}%
-    {invisible}%
-      {\gre@hidedottedbarlinestrue}%
-    }[% all other cases
-      \gre@error{Unrecognized option "#1" for \protect\gresetlinesbehinddottedbar\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibilitynophantom{#1}%
+    {\gre@hidedottedbarlinesfalse}%
+    {\gre@hidedottedbarlinestrue}%
+    {\protect\gresetlinesbehinddottedbar}%
   \gre@trace@end%
 }%
 
@@ -2089,20 +2097,13 @@
 % sets gre@skip@punctummorashift to the (usually negative) shift to apply before
 % a syllable following a punctum mora, to cancel its taking into account into
 % horizontal placement.
-% First argument is:
-%   - 1 for the general case
-%   - 2 when the punctum mora is before a bar
-\def\gre@get@unkern@aftermora#1{%
-  \gre@trace{gre@get@unkern@aftermora{#1}}%
+\def\gre@get@unkern@aftermora{%
+  \gre@trace{gre@get@unkern@aftermora}%
   \ifdim\gre@dimen@morawidth=0pt\relax %
     \setbox\gre@box@temp@width=\hbox{\gre@font@music\gre@fontchar@punctummora}%
     \global\gre@dimen@morawidth=\wd\gre@box@temp@width %
   \fi %
-  \ifnum #1=1%
-    \global\gre@skip@punctummorashift=\glueexpr - \gre@dimen@morawidth - \gre@space@skip@spacebeforesigns + \gre@space@skip@moraadjustment\relax %
-  \else %
-    \global\gre@skip@punctummorashift=\glueexpr - \gre@dimen@morawidth - \gre@space@skip@spacebeforesigns + \gre@space@skip@moraadjustmentbar\relax %
-  \fi %
+  \global\gre@skip@punctummorashift=\glueexpr - \gre@dimen@morawidth - \gre@space@dimen@spacebeforesigns + \gre@space@skip@moraadjustmentbar\relax
   \relax %
   \gre@trace@end%
 }
@@ -2114,15 +2115,15 @@
     % while boxing, otherwise the box width will be wrong
     \ifgre@firstglyph %
       \ifgre@boxing\else %
-        \gre@get@unkern@aftermora{2}%
+        \gre@get@unkern@aftermora
         \kern\gre@skip@punctummorashift %
       \fi %
     \else %
-      \gre@get@unkern@aftermora{2}%
+      \gre@get@unkern@aftermora
       \kern\gre@skip@punctummorashift %
     \fi %
   \else%
-    \gre@get@unkern@aftermora{2}%
+    \gre@get@unkern@aftermora
     \kern\gre@skip@punctummorashift %
   \fi%
   \relax %
@@ -2171,6 +2172,7 @@
     \fi %
   \fi %
   \gre@skip@temp@four=0pt\relax %
+  \gre@attr@note@type=2\relax
   \ifcase#1 % 0 : virgula
     \ifnum\gre@count@temp@one=1\relax %
       \gre@skip@temp@four = \csname gre@space@skip@bar@virgula\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
@@ -2394,6 +2396,7 @@
     \raise\gre@dimen@glyphraisevalue\hbox{\gre@font@music\gre@char@bar@virgulahigh}%
     \GreAdditionalLine{\GreOCaseBarVirgula}{0}{2}%
     #4\relax %
+    \gre@unset@glyph@heights
     \ifnum\gre@count@temp@one=1\relax %
       \GreNoBreak %
       \gre@skip@temp@four = \csname gre@space@skip@bar@virgula\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
@@ -2410,6 +2413,7 @@
     \raise\gre@dimen@glyphraisevalue\hbox{\gre@font@music\gre@char@bar@divisiominimahigh}%
     \GreAdditionalLine{\GreOCaseBarStandard}{0}{2}%
     #4\relax %
+    \gre@unset@glyph@heights
     \ifnum\gre@count@temp@one=1\relax %
       \GreNoBreak %
       \gre@skip@temp@four = \csname gre@space@skip@bar@minima\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
@@ -2463,6 +2467,7 @@
     \raise\gre@dimen@glyphraisevalue\hbox{\gre@font@music\gre@char@bar@divisiominimishigh}%
     \GreAdditionalLine{\GreOCaseBarStandard}{0}{2}%
     #4\relax %
+    \gre@unset@glyph@heights
     \ifnum\gre@count@temp@one=1\relax %
       \GreNoBreak %
       \gre@skip@temp@four = \csname gre@space@skip@bar@minimis\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
@@ -2507,6 +2512,7 @@
     \raise\gre@dimen@glyphraisevalue\hbox{\gre@font@music\gre@char@bar@virgulaparenhigh}%
     \GreAdditionalLine{\GreOCaseBarVirgulaParen}{0}{2}%
     #4\relax %
+    \gre@unset@glyph@heights
     \ifnum\gre@count@temp@one=1\relax %
       \GreNoBreak %
       \gre@skip@temp@four = \csname gre@space@skip@bar@virgulaparen\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
@@ -2523,12 +2529,14 @@
     \raise\gre@dimen@glyphraisevalue\hbox{\gre@font@music\gre@char@bar@divisiominimaparenhigh}%
     \GreAdditionalLine{\GreOCaseBarParen}{0}{2}%
     #4\relax %
+    \gre@unset@glyph@heights
     \ifnum\gre@count@temp@one=1\relax %
       \GreNoBreak %
       \gre@skip@temp@four = \csname gre@space@skip@bar@minimaparen\gre@bar@space@suffix{#2}{#3}{#5}\endcsname\relax%
       \gre@hskip\gre@skip@temp@four %
     \fi %
   \fi %
+  \unsetattribute{\gre@attr@note@type}%
   \global\gre@skip@bar@lastskip=\gre@skip@temp@four %
   \gre@debugmsg{spacing}{Width of bar just printed: \the\wd\gre@box@temp@width}%
   \gre@debugmsg{spacing}{Last bar space: \the\gre@skip@temp@four}%
@@ -2604,14 +2612,10 @@
 % macro for manipulating above flag
 \def\gresetlinesbehindpunctumcavum#1{%
   \gre@trace{gresetlinesbehindpunctumcavum{#1}}%
-  \IfStrEqCase{#1}{%
-    {visible}%
-      {\gre@hidepclinesfalse}%
-    {invisible}%
-      {\gre@hidepclinestrue}%
-    }[% all other cases
-      \gre@error{Unrecognized option "#1" for \protect\gresetlinesbehindpunctumcavum\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibilitynophantom{#1}%
+    {\gre@hidepclinesfalse}%
+    {\gre@hidepclinestrue}%
+    {\protect\gresetlinesbehindpunctumcavum}%
   \gre@trace@end%
 }%
 
@@ -2623,14 +2627,10 @@
 % macro for manipulating above flag
 \def\gresetlinesbehindalteration#1{%
   \gre@trace{gresetlinesbehindalteration{#1}}%
-  \IfStrEqCase{#1}{%
-    {visible}%
-      {\gre@hidealtlinesfalse}%
-    {invisible}%
-      {\gre@hidealtlinestrue}%
-    }[% all other cases
-      \gre@error{Unrecognized option "#1" for \protect\gresetlinesbehindalteration\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibilitynophantom{#1}%
+    {\gre@hidealtlinesfalse}%
+    {\gre@hidealtlinestrue}%
+    {\protect\gresetlinesbehindalteration}%
   \gre@trace@end%
 }%
 
@@ -2685,7 +2685,20 @@
     \edef\gre@alteration@type{\numexpr\gre@alteration@type-6\relax}%
   \fi
   \ifgre@alteration@isvisible
-    \gre@alteration@visible{#1}{\gre@alteration@type}{#3}{#4}{#5}{#6}%
+    \ifgre@shownotes
+      \gre@alteration@visible{#1}{\gre@alteration@type}{#3}{#4}{#5}{#6}%
+    \else
+      \ifnum\gre@notes@phantomwrapper>0\relax
+        \gre@applynotesphantom{\gre@notes@phantomwrapper}{\gre@alteration@visible{#1}{\gre@alteration@type}{#3}{#4}{#5}{#6}}%
+      \else
+        % Print an empty \hbox because it still needs to be counted
+        % Don't print #4 (ledger line) and #5 (not used anyway?)
+        \hbox
+          attr \gre@attrid@alteration@pitch=#1\relax
+          attr \gre@attrid@alteration@type=\gre@alteration@type\relax
+          {}%
+      \fi
+    \fi
   \else
     % Print an empty \hbox because it still needs to be counted
     % Don't print #4 (ledger line) and #5 (not used anyway?)
@@ -2772,25 +2785,47 @@
   \setbox\gre@box@temp@width=\hbox
     attr \gre@attrid@alteration@pitch=#1\relax
     attr \gre@attrid@alteration@type=#2\relax
-    {\gre@pointandclick{\gre@alteration@char}{#6}}%
-  \ifnum#3=0\relax %
-    \gre@newglyphcommon %
-  \fi %
+    {\ifgre@notes@invisrender
+      \phantom{\gre@pointandclick{\gre@alteration@char}{#6}}%
+    \else
+      \gre@pointandclick{\gre@alteration@char}{#6}%
+    \fi}%
+  % Record the width before \gre@newglyphcommon (which may typeset pending
+  % above-lines text anchored to this accidental) so \gre@dimen@lastglyphwidth
+  % is already correct when that fires; preserve the existing rule that
+  % accidentals inside a custos do not update it.
   \ifgre@in@custos\else\relax %
     \global\gre@dimen@lastglyphwidth=\wd\gre@box@temp@width %
+  \fi %
+  \ifnum#3=0\relax %
+    \gre@nabc@in@alterationtrue%
+    \gre@newglyphcommon %
+    \gre@nabc@in@alterationfalse%
   \fi %
   % the three next lines are a trick to get the additional lines below the glyphs
   \gre@skip@temp@one = \gre@dimen@lastglyphwidth\relax%
   \kern\gre@skip@temp@one %
-  #4\relax %
+  \ifgre@notes@invisrender
+    \phantom{#4}\relax %
+  \else
+    #4\relax %
+  \fi
   \kern-\gre@skip@temp@one %
   \gre@calculate@glyphraisevalue{#1}{0}{}%
   \ifgre@hidealtlines %
-    \gre@fillhole{\gre@alteration@hole}{0}%
+    \ifgre@notes@invisrender
+      \phantom{\gre@fillhole{\gre@alteration@hole}{0}}%
+    \else
+      \gre@fillhole{\gre@alteration@hole}{0}%
+    \fi
   \fi %
   \raise \gre@dimen@glyphraisevalue%
   \copy\gre@box@temp@width%
-  #5\relax %
+  \ifgre@notes@invisrender
+    \phantom{#5}\relax %
+  \else
+    #5\relax %
+  \fi
   \ifnum#3=0\relax %
     % we try to avoid line breaking after a flat or a natural
     \GreNoBreak %
@@ -2931,8 +2966,9 @@
 % #4 is the point-and-click string
 \def\GreBracket#1#2#3#4{%
   \gre@trace{GreBracket{#1}{#2}{#3}{#4}}%
-  \gre@newglyphcommon %
-  \ifcase\numexpr#1\relax\else\GreNoBreak\fi% no break before right bracket
+  % Measure the bracket glyph and record its width before \gre@newglyphcommon
+  % (which may typeset pending above-lines text anchored to it) so
+  % \gre@dimen@lastglyphwidth is already correct when that fires.
   \setbox\gre@box@temp@width=\hbox{\gre@pointandclick{\gre@font@music %
     \csname GreCPBracket%
       \ifcase\numexpr#1\relax Left\else Right\fi%
@@ -2994,6 +3030,8 @@
     \endcsname %
   }{#4}}%
   \global\gre@dimen@lastglyphwidth=\wd\gre@box@temp@width %
+  \gre@newglyphcommon %
+  \ifcase\numexpr#1\relax\else\GreNoBreak\fi% no break before right bracket
   \gre@calculate@glyphraisevalue{#2}{17}{}%
   \raise\gre@dimen@glyphraisevalue%
   \copy\gre@box@temp@width%

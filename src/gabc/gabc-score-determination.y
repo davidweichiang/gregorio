@@ -4,7 +4,7 @@
  * This file implements the score parser.
  *
  * Gregorio score determination from gabc.
- * Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+ * Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
  *
  * This file is part of Gregorio.
  *
@@ -108,6 +108,14 @@ static gregorio_nlba no_linebreak_area;
 static gregorio_euouae euouae;
 static gregorio_voice_info *current_voice_info;
 static int number_of_voices;
+/* the current segment of a note group: 0 for gabc, n for the nth nabc voice */
+static size_t nabc_state;
+/* the value of the nabc-lines header, or 0 if it is absent */
+static size_t nabc_lines;
+/* the highest nabc voice found in any note group */
+static size_t nabc_max_lines;
+/* whether we already warned about "|" going past the declared nabc-lines */
+static bool warned_nabc_overflow;
 static int voice;
 /* see comments on text to understand this */
 static gregorio_center_determination center_is_determined;
@@ -191,6 +199,10 @@ static void initialize_variables(bool point_and_click)
     generate_point_and_click = point_and_click;
     clear_syllable_text = false;
     has_protrusion = false;
+    nabc_state = 0;
+    nabc_lines = 0;
+    nabc_max_lines = 0;
+    warned_nabc_overflow = false;
 }
 
 /*
@@ -238,6 +250,7 @@ static void end_definitions(void)
 static char position = WORD_BEGINNING;
 static gregorio_syllable *current_syllable = NULL;
 static char *abovelinestext = NULL;
+static gregorio_alt_alignment abovelinestext_alignment = ALT_DEFAULT;
 
 /*
  * Function called each time we find a space, it updates the current position.
@@ -487,7 +500,7 @@ static void add_auto_protrusion(char *protrusion)
         default:
             /* not reachable unless there's a programming error */
             /* LCOV_EXCL_START */
-            gregorio_fail2(add_auto_protrusion,
+            gregorio_fail(add_auto_protrusion,
                     "unsupported protruding punctuation: %c", *protrusion);
             break;
             /* LCOV_EXCL_STOP */
@@ -562,7 +575,8 @@ static void close_syllable(YYLTYPE *loc)
 
     gregorio_add_syllable(&current_syllable, number_of_voices, elements,
             first_text_character, first_translation_character, position,
-            abovelinestext, translation_type, no_linebreak_area, euouae, loc,
+            abovelinestext, abovelinestext_alignment, translation_type,
+            no_linebreak_area, euouae, loc,
             started_first_word, clear_syllable_text);
     if (!score->first_syllable) {
         /* we rebuild the first syllable if we have to */
@@ -591,6 +605,7 @@ static void close_syllable(YYLTYPE *loc)
     no_linebreak_area = NLBA_NORMAL;
     euouae = EUOUAE_NORMAL;
     abovelinestext = NULL;
+    abovelinestext_alignment = ALT_DEFAULT;
     for (i = 0; i < number_of_voices; i++) {
         elements[i] = NULL;
     }
@@ -625,6 +640,14 @@ gregorio_score *gabc_read_score(FILE *f_in, bool point_and_click)
     /* the flex/bison main call, it will build the score (that we have
      * initialized) */
     gabc_score_determination_parse();
+    if (!nabc_lines) {
+        score->nabc_lines = nabc_max_lines;
+    } else if (nabc_max_lines < nabc_lines) {
+        gregorio_messagef("det_score", VERBOSITY_WARNING, 0,
+                _("The \"nabc-lines\" header declares %d nabc line(s), but "
+                  "no note group has more than %d nabc segment(s)."),
+                (int)nabc_lines, (int)nabc_max_lines);
+    }
     if (!score->legacy_oriscus_orientation) {
         gabc_determine_oriscus_orientation(score);
     }
@@ -644,9 +667,6 @@ gregorio_score *gabc_read_score(FILE *f_in, bool point_and_click)
     sha1_finish_ctx(&digester, score->digest);
     return score;
 }
-
-unsigned char nabc_state = 0;
-size_t nabc_lines = 0;
 
 static void gabc_y_add_notes(char *notes, YYLTYPE loc) {
     if (nabc_state == 0) {
@@ -674,12 +694,59 @@ static void gabc_y_add_notes(char *notes, YYLTYPE loc) {
         gregorio_assert(current_element, gabc_y_add_notes,
                 "current_element is null, this shouldn't happen!",
                 return);
-        if (!current_element->nabc) {
-            current_element->nabc = (char **) gregorio_calloc (nabc_lines,
-                    sizeof (char *));
+        if (nabc_state > current_element->nabc_lines) {
+            size_t i;
+            current_element->nabc = (char **) gregorio_realloc(
+                    current_element->nabc, nabc_state * sizeof (char *));
+            for (i = current_element->nabc_lines; i < nabc_state; ++i) {
+                current_element->nabc[i] = NULL;
+            }
+            current_element->nabc_lines = nabc_state;
         }
+        free(current_element->nabc[nabc_state-1]);
         current_element->nabc[nabc_state-1] = gregorio_strdup(notes);
-        current_element->nabc_lines = nabc_state;
+    }
+}
+
+/* "|": advance to the next nabc voice.  If the nabc-lines header is set and
+ * the last declared voice was reached, cycle back to gabc (legacy behavior). */
+static void gabc_y_nabc_next(YYLTYPE loc) {
+    if (nabc_lines && nabc_state >= nabc_lines) {
+        if (!warned_nabc_overflow) {
+            warned_nabc_overflow = true;
+            gregorio_messagef("det_score", VERBOSITY_WARNING, loc.first_line,
+                    _("More nabc segments separated by \"|\" than the %d "
+                      "declared in the \"nabc-lines\" header; the extra "
+                      "segment is read as gabc.  Use \"&\" to start a new "
+                      "gabc segment explicitly."), (int)nabc_lines);
+        }
+        nabc_state = 0;
+    } else {
+        ++nabc_state;
+        if (nabc_state > nabc_max_lines) {
+            nabc_max_lines = nabc_state;
+        }
+    }
+}
+
+/* "&": start a new gabc segment */
+static void gabc_y_nabc_cycle(void) {
+    nabc_state = 0;
+}
+
+/* a "|" with no notes before it while in the gabc segment: start a new
+ * element with empty gabc notation for the nabc voices that follow */
+static void gabc_y_add_empty_gabc(void) {
+    if (!elements[voice]) {
+        gregorio_add_element(&elements[voice], NULL);
+        current_element = elements[voice];
+    } else {
+        gregorio_element *last_element = current_element;
+        while (last_element->next) {
+            last_element = last_element->next;
+        }
+        gregorio_add_element(&last_element, NULL);
+        current_element = last_element;
     }
 }
 
@@ -718,11 +785,12 @@ static char *concatenate(char *first, char *const second) {
 %token VERB_BEGIN VERB_END
 %token CENTER_BEGIN CENTER_END
 %token ELISION_BEGIN ELISION_END
+%token LYRIC_TIE
 %token TRANSLATION_BEGIN TRANSLATION_END TRANSLATION_CENTER_END
 %token ALT_BEGIN ALT_END
 %token NLBA_B NLBA_E
 %token EUOUAE_B EUOUAE_E
-%token NABC_MAJOR_CUT NABC_MINOR_CUT NABC_LINES
+%token NABC_NEXT NABC_CYCLE NABC_LINES
 %token CLEAR
 %token PROTRUSION PROTRUSION_VALUE PROTRUSION_END PROTRUDING_PUNCTUATION
 
@@ -866,36 +934,35 @@ note:
         nabc_state=0;
         update_position_with_space();
     }
-    | NOTES NABC_MAJOR_CUT {
-        if (!nabc_lines) {
-            gregorio_message(_("You used an nabc separator \"|\" without "
-                               "setting the \"nabc-lines\" parameter. Please "
-                               "set it in your gabc header."),
-                             "det_score", VERBOSITY_FATAL, 0);
-        }
+    | NOTES NABC_NEXT {
         gabc_y_add_notes($1.text, @1);
         free($1.text);
-        nabc_state = (nabc_state + 1) % (nabc_lines+1);
+        gabc_y_nabc_next(@2);
     }
-    | NOTES NABC_MINOR_CUT {
-        if (!nabc_lines) {
-            gregorio_message(_("You used an nabc separator \"&\" without "
-                               "setting the \"nabc-lines\" parameter. Please "
-                               "set it in your gabc header."),
-                             "det_score", VERBOSITY_FATAL, 0);
-        }
+    | NOTES NABC_CYCLE {
         gabc_y_add_notes($1.text, @1);
         free($1.text);
-        nabc_state = (nabc_state + 1) % (nabc_lines+1);
-        if (nabc_state == 0)
-            gregorio_message(_("Too many nabc segments"), "det_score", VERBOSITY_FATAL, 0);
+        gabc_y_nabc_cycle();
+    }
+    | NABC_NEXT {
+        if (nabc_state == 0) {
+            gabc_y_add_empty_gabc();
+        }
+        gabc_y_nabc_next(@1);
+    }
+    | NABC_CYCLE {
+        gabc_y_nabc_cycle();
     }
     | CLOSING_BRACKET {
-        elements[voice]=NULL;
+        if (nabc_state == 0) {
+            elements[voice]=NULL;
+        }
         nabc_state=0;
     }
     | closing_bracket_with_space {
-        elements[voice]=NULL;
+        if (nabc_state == 0) {
+            elements[voice]=NULL;
+        }
         nabc_state=0;
         update_position_with_space();
     }
@@ -1029,6 +1096,9 @@ character:
     | CHARACTERS {
         add_text($1.text);
     }
+    | LYRIC_TIE {
+        add_text(gregorio_strdup("~"));
+    }
     | style_beginning
     | style_end
     | special_style_beginning
@@ -1093,6 +1163,7 @@ translation:
 above_line_text:
     ALT_BEGIN CHARACTERS ALT_END {
         abovelinestext = $2.text;
+        abovelinestext_alignment = gregorio_char_to_alt_alignment($1.character);
     }
     ;
 

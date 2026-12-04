@@ -5,7 +5,7 @@
 
     See VersionUpdate.py -h for help
 
-    Copyright (C) 2015-2025 The Gregorio Project (see CONTRIBUTORS.md)
+    Copyright (C) 2015-2026 The Gregorio Project (see CONTRIBUTORS.md)
 
     This file is part of Gregorio.
 
@@ -57,6 +57,7 @@ GREGORIO_FILES = ["configure.ac",
                   "tex/gregoriotex-symbols.tex",
                   "tex/gregoriotex-symbols.lua",
                   "tex/gregoriotex-syllable.tex",
+                  "tex/gregoriotex-syllable.lua",
                   "tex/gregoriotex-main.tex",
                   "tex/gregoriotex-nabc.tex",
                   "tex/gregoriotex-nabc.lua",
@@ -66,7 +67,6 @@ GREGORIO_FILES = ["configure.ac",
                   "fonts/squarize.py",
                  ]
 COPYRIGHT_FILES = ["install-gtex.sh",
-                   "build-ctan.sh",
                    "ctan_upload.sh",
                    "tex/gregoriotex-signs.tex",
                    "tex/gregorio-vowels.dat",
@@ -79,6 +79,7 @@ COPYRIGHT_FILES = ["install-gtex.sh",
                    "tex/Makefile.am",
                    "tex/gregoriotex-common.tex",
                    "tex/gregoriotex-syllable.tex",
+                   "tex/gregoriotex-syllable.lua",
                    "tex/gregoriotex.lua",
                    "tex/gregoriotex.sty",
                    "tex/gregoriosyms.sty",

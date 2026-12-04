@@ -1,7 +1,7 @@
 % !TEX root = GregorioRef.tex
 % !TEX program = LuaLaTeX+se
 %
-% Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+% Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
 %
 % This file is part of Gregorio.
 %
@@ -38,22 +38,13 @@ respecting the annotation value in the \texttt{main.tex} file.
   \#2 & string & Second line text to place above the initial.\\
 \end{argtable}
 
-\macroname{\textbackslash GreBeginScore}{\#1\#2\#3\#4\#5\#6\#7\#8}{gregoriotex-main.tex}
+\macroname{\textbackslash GreBeginScore}{\#1\#2\#3}{gregoriotex-main.tex}
 Macro to start a score.
 
 \begin{argtable}
   \#1 & string  & a unique identifier for the score (currently an SHA-1-based digest of the gabc file)\\
-  \#2 & integer & the height number of the top pitch of the entire score, including signs (DEPRECATED)\\
-  \#3 & integer & the height number of the bottom pitch of the entire score, including signs (DEPRECATED)\\
-  \#4 & integer & whether there is a translation line (DEPRECATED)\\
-      & 0 & there is no translation line in the score\\
-      & 1 & there is a translation line somewhere in the score\\
-  \#5 & integer & whether there is above lines text (DEPRECATED)\\
-      & 0 & there is no above lines text in the score\\
-      & 1 & there is above lines text somewhere in the score\\
-  \#6 & string  & the absolute filename of the gabc file if point-and-click is enabled\\
-  \#7 & integer & the number of staff lines\\
-  \#8 & \TeX\ code & macros to run before the score\\
+  \#2 & string  & the absolute filename of the gabc file if point-and-click is enabled\\
+  \#3 & integer & the number of staff lines\\
 \end{argtable}
 
 \macroname{\textbackslash GreEndScore}{}{gregoriotex-main.tex}
@@ -119,7 +110,7 @@ Macro for typesetting a bar syllable.
   & \texttt{1} & this syllable is the end of a word\\
   \#5 & \TeX\ code & macros setting syllable letters for the next syllable\\
   \#6 & string & the line, byte offset, and column address for textedit links when point-and-click is enabled\\
-  \#7 & pair of integers & a pair containing alignment type and alteration type of the next glyph\\
+  \#7 & empty & unused (DEPRECATED) \\
   \#8 &\TeX\ code & other macros (translation, double text, etc.) that don't fit in the limitation of the number of arguments\\
   \#9 & \TeX\ code & The bar line (usually a \textit{writebar} call).
 \end{argtable}
@@ -707,15 +698,6 @@ Same as \verb=\GreDivisioMinor= except inside a syllable.
 \macroname{\textbackslash GreInDominica}{\#1\#2\#3}{gregoriotex-signs.tex}
 Same as \verb=\GreDominica= except inside a syllable.
 
-\macroname{\textbackslash GreInitialClefPosition}{\#1\#2}{gregoriotex-signs.tex}
-Saves the extrema of the initial clef (DEPRECATED).
-
-\begin{argtable}
-  \#1 & integer & the line of the primary clef (1 is the bottom line)\\
-  \#2 & integer & the line of the secondary clef (1 is the bottom line, 0 means
-                  no secondary clef)\\
-\end{argtable}
-
 \macroname{\textbackslash GreInVirgula}{\#1\#2\#3}{gregoriotex-signs.tex}
 Same as \verb=\GreVirgula= except inside a syllable.
 
@@ -738,13 +720,13 @@ in gabc.
 \end{argtable}
 
 \macroname{\textbackslash GreLastOfLine}{}{gregoriotex-main.tex}
-Macro to set \verb=\gre@lastoflinecount= to 1 (\ie, mark that this syllable is the last of the line).
+Macro to mark that this syllable is the last of the line). Deprecated.
 
 \macroname{\textbackslash GreLastOfScore}{}{gregoriotex-main.tex}
 Macro to mark the syllable as the last of the score.
 
 \macroname{\textbackslash GreLastSyllableBeforeEUOUAE}{\#1\#2}{gregoriotex-syllable.tex}
-Indicates that this syllable is the last syllable before a EUOUAE block.
+Indicates that this syllable is the last syllable before a EUOUAE block. Deprecated
 
 \begin{argtable}
   \#1 & integer & The identifier of the EUOUAE block.\\
@@ -761,6 +743,14 @@ Macro for typesetting low choral signs.
   \#3 & \texttt{0} & Choral sign does not occur before last note of podatus, porrectus, or torculus resupinus.\\
   & \texttt{1} & Choral sign occurs before last note of podatus, porrectus, or torculus resupinus.\\
 \end{argtable}
+
+\macroname{\textbackslash GreLyricTie}{}{gregoriotex-main.tex}
+Macro that holds the current lyric tie style. This is an alias to the currently
+selected tie macro (\textbackslash greundertie, \textbackslash greovertie,
+or \textbackslash gredoubletie) as set by \textbackslash gresetlyrictie.
+This macro is used internally when rendering the tilde character (\textasciitilde) in lyrics.
+Users should typically use \textbackslash gresetlyrictie to change the tie style
+rather than redefining this macro directly.
 
 \macroname{\textbackslash GreMode}{\#1\#2\#3}{gregoriotex-main.tex}
 If the gabc file contains a mode in the header, then this function
@@ -979,7 +969,7 @@ Sets the first syllable text.
 \end{argtable}
 
 \macroname{\textbackslash GreSetFixedNextTextFormat}{\#1}{gregoriotex-syllable.tex}
-Same as \verb=\GreSetFixedTextFormat= except for next syllable.
+Same as \verb=\GreSetFixedTextFormat= except for next syllable. Deprecated.
 
 \macroname{\textbackslash GreSetFixedTextFormat}{\#1}{gregoriotex-syllable.tex}
 Macro to specify a text which is different from \verb=#1#2#3= (of \verb=\GreSyllable=). It is useful for styles, for instance with:
@@ -1045,15 +1035,50 @@ The arguments are the same as \verb=\GreSetInitialClef= without the \#7th one, w
 to be \texttt{1}.
 
 \macroname{\textbackslash GreSetNabcAboveLines}{\#1}{gregoriotex-main.tex}
-Macro to place argument containing Nabc neumes above the lines and empty
-\verb=\gre@currenttextabovelines= when done.
+Macro to place argument containing Nabc neumes above the lines.
 
 \begin{argtable}
   \#1 & string & Nabc neumes to be placed above the lines.\\
 \end{argtable}
 
+\macroname{\textbackslash GreSetNabcBelowLines}{\#1}{gregoriotex-main.tex}
+Macro to place argument containing Nabc neumes below the lines.
+
+\begin{argtable}
+  \#1 & string & Nabc neumes to be placed below the lines.\\
+\end{argtable}
+
+\macroname{\textbackslash GreSetNabcAboveLinesDeferred}{\#1}{gregoriotex-main.tex}
+Deferred variant of \verb=\GreSetNabcAboveLines= used when skip-alterations is
+enabled for voice~1 (\verb=\gresetnabcskipalterations[1]{true}=).  The
+pre-phase is guarded by \verb=\ifgre@nabc@in@alteration= so it silently
+postpones execution during free-standing alteration signs and fires only at
+the next real \verb=\GreGlyph= call, anchoring the neume to the first square
+note.  When an alteration is skipped, the per-voice
+\verb=\ifgre@nabc@voice@i@altskipped= flag is set, causing the left-overflow
+kern in \verb=\gre@nabc@prepare= to be suppressed (via
+\verb=\ifgre@nabc@suppress@leftoverflow=), since the accidental already
+provides visual space before the note.  The emit-phase is likewise guarded by
+\verb=\ifgre@nabc@voice@i@ready= to prevent placing an empty box before the
+pre-phase has run.
+
+\begin{argtable}
+  \#1 & string & Nabc neumes to be placed above the lines.\\
+\end{argtable}
+
+\macroname{\textbackslash GreSetNabcBelowLinesDeferred}{\#1}{gregoriotex-main.tex}
+Deferred variant of \verb=\GreSetNabcBelowLines= used when skip-alterations is
+enabled for voice~2 (\verb=\gresetnabcskipalterations[2]{true}=).  Mirrors
+\verb=\GreSetNabcAboveLinesDeferred= but targets voice~2 (below staff), using
+\verb=\ifgre@nabc@voice@ii@altskipped=, \verb=\ifgre@nabc@voice@ii@ready=
+and the \verb=\gre@nabc@*@voice@ii= macros.
+
+\begin{argtable}
+  \#1 & string & Nabc neumes to be placed below the lines.\\
+\end{argtable}
+
 \macroname{\textbackslash GreSetNextSyllable}{\#1\#2\#3}{gregoriotex-syllable.tex}
-Macro to set the text of the next syllable for spacing purposes.
+Macro to set the text of the next syllable for spacing purposes. Deprecated.
 
 \begin{argtable}
   \#1 & string & the first letters of the syllable, that don't count for the alignment\\
@@ -1169,7 +1194,7 @@ Macro to typeset the syllable.
   & \texttt{1} & this syllable is the end of a word\\
   \#5 & \TeX\ code & macros setting syllable letters for the next syllable\\
   \#6 & string & the line, byte offset, and column address for textedit links when point-and-click is enabled\\
-  \#7 & pair of integers & a pair containing alignment type and alteration type of the next glyph\\
+  \#7 & empty & unused (DEPRECATED) \\
   \#8 &\TeX\ code & other macros (translation, double text, etc.) that don't fit in the limitation of the number of arguments\\
   \#9 & Gregorio\TeX\ glyphs & all the notes
 \end{argtable}
@@ -1318,18 +1343,21 @@ Macro used to force a line break to occur at a given position.
 \macroname{\textbackslash GreNoBreak}{}{gregoriotex-spaces.tex}
 Macro used to prevent a line break from occurring at a given position.
 
-\macroname{\textbackslash GreScoreId}{}{gregoriotex-main.tex}
-A Lua\TeX\ attribute which designates a unique identifier for each score.
-
 \macroname{\textbackslash GreNABCNeumes}{\#1\#2\#3\#4}{gregoriotex-nabc.tex}
-Macro to print a nabc character above the lines.
+Macro called by the generated \texttt{.gtex} file to typeset the neumes of one
+NABC voice for a GABC element.  Dispatches to \verb=\GreSetNabcAboveLines= or
+\verb=\GreSetNabcBelowLines= (possibly the Deferred variant when
+\verb=\gresetnabcskipalterations= is enabled for that voice).
 
 \begin{argtable}
-  \#1 & integer & the line on which the character should appear (currently unused)\\
-  \#2 & string & The \texttt{nabc} syntax which indicates what neumes are to be printed\\
+  \#1 & integer & NABC voice number: 1 = above staff, 2 = below staff.\\
+  \#2 & string & The \texttt{nabc} syntax which indicates what neumes are to be printed.\\
   \#3 & integer & The high pitch of the notes covered by the nabc character(s).\\
   \#4 & integer & The low pitch of the notes covered by the nabc character(s).\\
 \end{argtable}
+
+\macroname{\textbackslash GreFlushNABC}{}{gregoriotex-nabc.tex}
+Flushes pending NABC neumes for syllables whose gabc element has no note glyphs (e.g.\ an empty gabc snippet).  Executes both the preparation phase (\textbackslash gre@nabc@pre@voice@i, \textbackslash gre@nabc@pre@voice@ii) and the placement phase (\textbackslash gre@nabc@emit@voice@i, \textbackslash gre@nabc@emit@voice@ii) so that NABC content is rendered even when no \textbackslash GreGlyph callback fires.
 
 \macroname{\textbackslash GreNABCChar}{[\#1]\{\#2\}}{gregoriotex-nabc.tex}
 Macro to print a nabc character.
@@ -1361,7 +1389,7 @@ Alias for \verb=\GreSyllable= or \verb=\GreBarSyllable= depending on whether the
 Macro inserted into \verb=\GreSyllable= and \verb=\GreBarSyllable= to indicate that the center of the of the current syllable was forced in the gabc with curly braces (``\{'' and ``\}'').
 
 \macroname{\textbackslash GreGABCNextForceCenters}{}{gregoriotex-syllable.tex}
-Macro inserted into \verb=\GreSyllable= and \verb=\GreBarSyllable= to indicate that the center of the of the next syllable was forced in the gabc with curly braces (``\{'' and ``\}'').
+Macro inserted into \verb=\GreSyllable= and \verb=\GreBarSyllable= to indicate that the center of the of the next syllable was forced in the gabc with curly braces (``\{'' and ``\}''). Deprecated.
 
 
 %%% Local Variables:

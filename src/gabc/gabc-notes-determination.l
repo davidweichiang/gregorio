@@ -3,7 +3,7 @@
  * Gregorio is a program that translates gabc files to GregorioTeX
  * This file implements the note parser.
  *
- * Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+ * Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
  *
  * This file is part of Gregorio.
  *
@@ -23,6 +23,7 @@
 
 #include "config.h"
 #include <stdio.h>
+#include <string.h> /* for strlen */
 #include <ctype.h> /* for tolower */
 #include "bool.h"
 #include "struct.h"
@@ -39,6 +40,7 @@
 static gregorio_scanner_location notes_lloc;
 static gregorio_note *current_note;
 static char char_for_brace;
+static gregorio_alt_alignment current_alt_alignment;
 static unsigned int nbof_isolated_episema;
 static char *notesmacros[10];
 static char tempstr[256];
@@ -79,7 +81,7 @@ static __inline gregorio_sign_orientation letter_to_sign_orientation(
     }
     /* not reachable unless there's a programming error */
     /* LCOV_EXCL_START */
-    gregorio_fail2(letter_to_sign_orientation,
+    gregorio_fail(letter_to_sign_orientation,
             "invalid sign orientation letter: %c", letter);
     return SO_OVER;
     /* LCOV_EXCL_STOP */
@@ -94,7 +96,7 @@ static __inline int letter_to_pitch_adjustment(const char letter) {
     }
     /* not reachable unless there's a programming error */
     /* LCOV_EXCL_START */
-    gregorio_fail2(letter_to_pitch_adjustment,
+    gregorio_fail(letter_to_pitch_adjustment,
             "invalid sign orientation letter: %c", letter);
     return 0;
     /* LCOV_EXCL_STOP */
@@ -207,7 +209,7 @@ static void add_h_episema(void)
         default:
             /* not reachable unless there's a programming error */
             /* LCOV_EXCL_START */
-            gregorio_fail2(gabc_notes_determination,
+            gregorio_fail(gabc_notes_determination,
                     "unrecognized horizontal episema modifier: %c", current);
             break;
             /* LCOV_EXCL_STOP */
@@ -271,7 +273,7 @@ static __inline const char *over_or_under(
     }
     /* not reachable unless there's a programming error */
     /* LCOV_EXCL_START */
-    gregorio_fail2(over_or_under, "invalid ledger type %d", type);
+    gregorio_fail(over_or_under, "invalid ledger type %d", type);
     return "";
     /* LCOV_EXCL_STOP */
 }
@@ -376,7 +378,7 @@ static __inline gregorio_bar parse_dominican_bar(char bar)
     }
     /* not reachable unless there's a programming error */
     /* LCOV_EXCL_START */
-    gregorio_fail2(check_dominican_line, "invalid dominican bar: %d", (int)bar);
+    gregorio_fail(check_dominican_line, "invalid dominican bar: %d", (int)bar);
     return B_NO_BAR;
     /* LCOV_EXCL_STOP */
 }
@@ -391,7 +393,7 @@ static __inline gregorio_clef letter_to_clef(char letter)
     }
     /* not reachable unless there's a programming error */
     /* LCOV_EXCL_START */
-    gregorio_fail2(letter_to_clef, "invalid clef: %c", letter);
+    gregorio_fail(letter_to_clef, "invalid clef: %c", letter);
     return CLEF_C;
     /* LCOV_EXCL_STOP */
 }
@@ -983,6 +985,19 @@ void gabc_det_notes_finish(void)
         BEGIN(texverbelement);
     }
 <INITIAL>\[alt: {
+        current_alt_alignment = ALT_DEFAULT;
+        BEGIN(alt);
+    }
+<INITIAL>\[alt-l: {
+        current_alt_alignment = ALT_LEFT;
+        BEGIN(alt);
+    }
+<INITIAL>\[alt-c: {
+        current_alt_alignment = ALT_CENTER;
+        BEGIN(alt);
+    }
+<INITIAL>\[alt-r: {
+        current_alt_alignment = ALT_RIGHT;
         BEGIN(alt);
     }
 <INITIAL><nlba> {
@@ -1044,9 +1059,9 @@ void gabc_det_notes_finish(void)
                 GRE_TEXVERB_ELEMENT, &notes_lloc);
     }
 <alt>(\$.|[^\]])+ {
-        gregorio_add_texverb_as_note(&current_note,
-                gabc_unescape(gabc_notes_determination_text), GRE_ALT,
-                &notes_lloc);
+        gregorio_add_alt_as_note(&current_note,
+                gabc_unescape(gabc_notes_determination_text),
+                current_alt_alignment, &notes_lloc);
     }
 <INITIAL>\/\[ {
         BEGIN(space);

@@ -2,7 +2,7 @@
  * Gregorio is a program that translates gabc files to GregorioTeX
  * This file provides functions for determining glyphs from notes.
  *
- * Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+ * Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
  *
  * This file is part of Gregorio.
  *
@@ -439,7 +439,7 @@ static char add_note_to_a_glyph(gregorio_glyph_type current_glyph_type,
     default:
         /* not reachable unless there's a programming error */
         /* LCOV_EXCL_START */
-        gregorio_fail2(add_note_to_a_glyph, "unexpected shape: %s",
+        gregorio_fail(add_note_to_a_glyph, "unexpected shape: %s",
                 gregorio_shape_to_string(shape));
         break;
         /* LCOV_EXCL_STOP */
