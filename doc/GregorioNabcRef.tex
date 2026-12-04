@@ -149,30 +149,36 @@ now just the St.\ Gallen and Laon (Metz notation family) style.  The language is
 based on Dom Eugène Cardine's Table of neumatic signs, but for more complex neumes
 doesn't always match how the neumes are called; instead attempts to make it
 easier to compose complex neumes from basic glyphs.  To describe
-adiastematic neumes in \texttt{gabc}, the header should contain
-\texttt{nabc-lines: 1;} line, like:
+adiastematic neumes in \texttt{gabc}, \texttt{nabc} snippets are written
+inside the note groups, after the \texttt{gabc} snippet they belong to, like:
 
 \begin{verbatim}
-nabc-lines: 1;
 (f3) AL(ef~|ta>)le(fg/hggf|peclhgpi)lú(ef~|ta>)ia.(f.|ta-) (,)
-(ii//|bv-|gh!ivHG//|vi-hhppu2su1sut1|fhg/|to|eef.|pt) (;)
+(ii//|bv-&gh!ivHG//|vi-hhppu2su1sut1&fhg/|to&eef.|pt) (;)
 \end{verbatim}
 
-The \texttt{nabc} snippets are then separated by \texttt{|} character from
-\texttt{gabc} snippets or other \texttt{nabc} snippets.  Every \texttt{gabc}
-snippet may be followed by multiple \texttt{nabc} snippets.  The maximum
-number of consecutive \texttt{nabc} snippets is the number declared in the
-header field \texttt{nabc-lines: x;}.  After reaching that number of
-consecutive \texttt{nabc} snippets another \texttt{gabc} snippet followed
-by \texttt{nabc} snippets can follow.  A single \texttt{nabc} snippet is not
-split into multiple lines, so for larger melismatic pieces it is desirable
-to synchronize the \texttt{gabc} snippets with corresponding \texttt{nabc}
-snippets.  With \texttt{nabc-lines: 1;} the
-\texttt{gabc} and \texttt{nabc} snippets form an alternating pattern, like
-\texttt{(gabc|nabc|gabc|nabc|gabc)}, in this case the last \texttt{gabc}
-snippet does not have any corresponding \texttt{nabc} neumes.  With
-\texttt{nabc-lines: 2;} the snippets ordering could be
-e.g.\ \texttt{(gabc|nabc1|nabc2|gabc|nabc1)}.
+Within a note group, the \texttt{|} character separates a \texttt{gabc}
+snippet from the \texttt{nabc} snippet that follows it, and each
+\texttt{nabc} snippet from the next one: the first \texttt{nabc} snippet
+after a \texttt{gabc} snippet goes to the first \texttt{nabc} line, the
+second one to the second line, and so on.  The \texttt{\&} character starts
+a new \texttt{gabc} snippet, which may in turn be followed by its own
+\texttt{nabc} snippets.  A single \texttt{nabc} snippet is not split into
+multiple lines, so for larger melismatic pieces it is desirable to
+synchronize the \texttt{gabc} snippets with corresponding \texttt{nabc}
+snippets, e.g.\ \texttt{(gabc|nabc\&gabc|nabc\&gabc)}, where the last
+\texttt{gabc} snippet does not have any corresponding \texttt{nabc} neumes.
+With two \texttt{nabc} lines the snippets ordering could be
+e.g.\ \texttt{(gabc|nabc1|nabc2\&gabc|nabc1)}.
+
+The number of \texttt{nabc} lines of the score is the highest number of
+\texttt{nabc} snippets following a single \texttt{gabc} snippet anywhere in
+the score.  It may also be declared with the \texttt{nabc-lines} header (see
+the \texttt{gabc} header documentation), as in older scores.  In that case,
+once the declared number of \texttt{nabc} snippets is reached, a further
+\texttt{|} starts a new \texttt{gabc} snippet just like \texttt{\&}, so that
+older scores such as \texttt{nabc-lines: 1;} with
+\texttt{(gabc|nabc|gabc|nabc)} keep working (with a warning).
 
 Each \texttt{nabc} snippet consists of a sequence of \textit{complex neume
 descriptors}.  Each \textit{complex neume descriptor} consists of

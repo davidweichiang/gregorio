@@ -127,7 +127,12 @@ Some headers have special meaning to Gregorio:
   overwrite that definition.
 \item[staff-lines] The number of lines in the staff.
 \item[nabc-lines] The number of NABC lines in the staff; currently only 1 NABC
-  line is supported.
+  line is supported.  This header is optional: by default, the number of NABC
+  lines is the highest number of NABC snippets following a single gabc snippet
+  in the score.  When it is given, a warning is issued if the score has fewer
+  NABC snippets per gabc snippet than declared, or if a \texttt{|} goes past
+  the declared number (in which case it starts a new gabc snippet, as in older
+  versions of Gregorio; use \texttt{\&} to do so explicitly).
 \item[oriscus-orientation] If set to \texttt{legacy}, Gregorio will use the
   older oriscus orientation semantics.  Leave the header out to use the
   default oriscus orientation semantics.
