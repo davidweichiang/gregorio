@@ -4,17 +4,66 @@ As of v3.0.0 this project adheres to [Semantic Versioning](http://semver.org/). 
 
 ## [Unreleased][develop]
 ### Fixed
-- Fixed a bug that could cause a punctum mora that is supposed to be below the line (`.0`) to appear above the line. This bug was platform-dependent and was observed on a Windows system.
+- Fixed a bug that could cause problems with headers/footers by generalizing the fix for fancyhdr (see [#1610](https://github.com/gregorio-project/gregorio/pull/1610) to work with any headers/footers. In particular, it fixes a similar problem with the `memoir` class. See [#1753](https://github.com/gregorio-project/gregorio/pull/1753).
+- Fixed some typos that would cause a handful of spaces to be scaled incorrectly. See [PR #1746](https://github.com/gregorio-project/gregorio/pull/1746).
+- Fixed a few bugs related to horizontal spacing around bars and clef changes. See issues [#1191](https://github.com/gregorio-project/gregorio/issues/1191), case 3 of [#1724](https://github.com/gregorio-project/gregorio/issues/1724), [PR #1743](https://github.com/gregorio-project/gregorio/pull/1743), and [#1745](https://github.com/gregorio-project/gregorio/issues/1745).
+- Fixed a bug in horizontal spacing when the first syllable consists of only a bar. See [PR #1741](https://github.com/gregorio-project/gregorio/pull/1741).
+- Fixed a bug in horizontal spacing before a soft alteration. See [PR #1761](https://github.com/gregorio-project/gregorio/pull/1761).
+- Fixed vertical spacing around nabc lines to avoid several overlaps: rare signs (accentus, circulus, semicirculus, musica ficta) no longer overlap above-lines text; below-lines nabc no longer overlaps the low note it sits under, now reacting to its own threshold (new count `additionalbottomspacenabcthreshold`) independently of the lyrics threshold; and an nabc glyph shifted by an explicit `hX` pitch code no longer overlaps the staff or the text on the far side of its nabc line. Also fixed two related gaps that could leave this reserved space uncollapsed or missing entirely: hiding staff lines alone (`\gresetlines{invisible}`) no longer collapses the pitch grid unless notes and the clef are hidden too (which was misplacing the notes, nabc, and above-lines text still drawn on it), and hiding notes while nabc stays visible (`\gresetnotes{invisible}`) no longer discards the pitch data — including rare signs — that this overlap avoidance depends on. See [#1766](https://github.com/gregorio-project/gregorio/issues/1766).
+- Worked around a LuaTeX bug (file descriptor inheritance in `os.spawn()`) that could corrupt LuaTeX's input state when `\gregorioscore` or `\gabcsnippet` was used inside an `\input`-ted file on a clean build. See [#1757](https://github.com/gregorio-project/gregorio/issues/1757).
 
-## [Unreleased][CTAN]
 ### Added
-- Added new option `\gresetlastline{trimmed}`, which sets the last line ragged and also trims the staff lines. See [#1418](https://github.com/gregorio-project/gregorio/issues/1418).
+- Code for several features related to horizontal spacing (spacing between non-bar syllables, syllable rewriting, clearing, and hyphenation) was moved into Lua. This results in some changes in horizontal spacing, which, if perceptible, should be improvements. See [#1720](https://github.com/gregorio-project/gregorio/issues/1720).
+- Above-lines text can now be centered or right-aligned relative to the note it's anchored to, instead of always sitting flush left. Force a one-off alignment with `<alt-l>`/`</alt-l>`, `<alt-c>`/`</alt-c>`, or `<alt-r>`/`</alt-r>`, or with `[alt-l:`*text*`]`, `[alt-c:`*text*`]`, or `[alt-r:`*text*`]`, or change the document-wide default with the new `\gresetabovelinestextalignment{left|center|right}`. See [#1768](https://github.com/gregorio-project/gregorio/issues/1768).
 
 ### Changed
-- Variable line heights are now computed in one pass instead of two. Per-line adjustments using `\grechangenextscorelinedim` and `\grechangenextscorelinecount` are also done in one pass, but only work on dimensions/counts related to line heights.
+- Messages related to the use of the built-in Latin vowel rules have been clarified to make it more obvious when they are being used because they were requested and when they are being used because the desired language cannot be found.
+- The logic around resolving alias chains has been clarified.  All messages related to reading vowel files should be clearer.  The improved logic has allowed the maximum alias depth to be increased considerably.
+
+### Removed
+- `\gresethyphenprotrusion`
+- `\GreInitialClefPosition`
+- What were arguments 2-5 and 8 of `\GreBeginScore`.  This macro now has only 3 arguments (instead of 8).
+
+## [Unreleased][CTAN]
+*Note:* 6.2.0 was not released to CTAN and is not compatible with 6.1.0 which is on CTAN.  Please make all changes against develop until this is resolved.
+
+## [6.2.0] - 2026-04-19
+### Fixed
+- Changed all uses of `char` as integers to `signed char`s for better portability. This previously affected some horizontal spacing in rare cases with some compilers. See [#1731](https://github.com/gregorio-project/gregorio/pull/1731).
+- Fixed a bug ([#1717](https://github.com/gregorio-project/gregorio/issues/1717)) that could cause incorrect vertical spacing.
+- Added a shim to implement lfs.mkdirp in versions of LuaTeX (<1.18) that do not have it. See [#1728](https://github.com/gregorio-project/gregorio/issues/1728).
+- Fixed a segfault related to NABC state wrapping. See [#1726](https://github.com/gregorio-project/gregorio/issues/1726).
+- Fixed a bug that could cause a punctum mora that is supposed to be below the line (`.0`) to appear above the line. This bug was platform-dependent and was observed on a Windows system.  See [#1642](https://github.com/gregorio-project/gregorio/issues/1642).
+- Error messages from executable have been cleaned up to be more uniform.  See [#1644](https://github.com/gregorio-project/gregorio/issues/1644).
+- NABC neumes are now rendered for syllables with empty GABC/NABC snippets when NABC content is present (e.g. `(|vi|ta)`, `(|vi)`, `(||ta)`, `(g||ta)`).  See [#1700](https://github.com/gregorio-project/gregorio/issues/1700).
+- Commentary will now print even if the first syllable of the score has no lyric text.  See [#1678](https://github.com/gregorio-project/gregorio/issues/1678).
+- You can now have both nabc neumes and above line text.  See [#1559](https://github.com/gregorio-project/gregorio/pull/1559).
+- Error raised by double blank lines has been fixed.  See [#1652](https://github.com/gregorio-project/gregorio/issues/1652).
+
+### Added
+- Added unified visibility controls (`visible`, `invisible`, `phantom`, and `hphantom`). Solves [#1626](https://github.com/gregorio-project/gregorio/issues/1626).
+- Decouple visibility control for NABC and above-lines text from notes. Solves [#1547](https://github.com/gregorio-project/gregorio/issues/1547).
+- Added proper vertical spacing and alignment of score elements in NABC+lyrics-only contexts. Solves [#1694](https://github.com/gregorio-project/gregorio/issues/1694).
+- Added horizontal spacing preservation for NABC neumes, preventing overlap. Solves [#1699](https://github.com/gregorio-project/gregorio/issues/1699).
+- Added overtie/undertie special symbols (`<sp>ut</sp>` for `\greundertie`, `<sp>ot</sp>` for `\greovertie`, and `<sp>dt</sp>` for `\gredoubletie`), and a configurable lyric tying shorthand (`~` for `\GreLyricTie`).
+- Added support for the C23 standard (the default in GCC 15). The included build scripts continue to default to GNU89 C.
+- Added new option `\gresetlastline{trimmed}`, which sets the last line ragged and also trims the staff lines. See [#1418](https://github.com/gregorio-project/gregorio/issues/1418).
+- Nabc can now appear below the staff in addition (or instead of) above.  See [#1645](https://github.com/gregorio-project/gregorio/issues/1645).
+- Added `\gresetnabcalignment` command to control NABC horizontal alignment mode (`full` or `neume`). In `neume` mode, significative letters are excluded from alignment calculation, keeping the neume body centered above the corresponding note. Supports per-voice configuration with optional voice parameter.  See [#1702](https://github.com/gregorio-project/gregorio/issues/1702).
+- Added `\gresetnabcskipalterations` command to control whether NABC neumes are anchored to the first real square note, skipping any leading alteration sign. See [#1712](https://github.com/gregorio-project/gregorio/issues/1712).
+
+### Changed
+- Changed the way errors in the options (in particular invalid options) were handled.  Instead of letting getopt print the message, we catch and print the message ourselves.  This gives us more control over how the message looks and removes duplication (because getopt was seeing the error twice).
+- Consolidated `gregorio_fail()` and `gregorio_fail2()` into one macro which allows for arbitrary number of substitution arguments in the message.  Previously `gregorio_fail()` did not allow any substitutions and `gregorio_fail2()` allowed one substitution.
+- Variable line heights are now computed in one pass instead of two. Per-line adjustments using `\grechangenextscorelinedim` and `\grechangenextscorelinecount` are also done in one pass, but only work on dimensions/counts related to line heights.  Mentioned in [#1488](https://github.com/gregorio-project/gregorio/issues/1488).
 - Previously, if a score ended with `Z` (ragged line break) or `z` (justified line break), the appearance of the last line would sometimes depend on `Z` versus `z` and sometimes depend on `\gresetlastline{ragged}` versus `\gresetlastline{justified}`. Now, the appearance of the last line always depends on `\gresetlastline`.
-- The meanings of the distances `spaceabovelines` and `abovelinestextheight` were changed to be (hopefully) easier to use and closer to their descriptions in the documentation.
-- All lengths related to vertical spacing are documented in greater detail in a dedicated section in GregorioRef.pdf.
+- Fixed a bug introduced in 6.1.0 that caused latexmk not to recognize when a GABC file has changed and needs to be recompiled (issue #1685).
+- `spacebeforesigns` and `spaceabovelines` were changed from skips to dimens; that is, they can no longer have a stretch or shrink (`plus` or `minus`). Fixes [#1489](https://github.com/gregorio-project/gregorio/issues/1489), [#1656](https://github.com/gregorio-project/gregorio/issues/1656), and [#1695](https://github.com/gregorio-project/gregorio/issues/1695).
+- The meanings of the distances `spaceabovelines` and `abovelinestextheight` were changed to be (hopefully) easier to use and closer to their descriptions in the documentation.  Fixes [#1633](https://github.com/gregorio-project/gregorio/issues/1633) and [#1634](https://github.com/gregorio-project/gregorio/issues/1634).
+- All lengths related to vertical spacing are documented in greater detail in a dedicated section in GregorioRef.pdf.  Fixes [#1631](https://github.com/gregorio-project/gregorio/issues/1631).
+- We now require LuaTeX version 1.0 (2016) or greater.  This enabled some streamlining of the internal code, but user interface is unaffected.
+- `\gre@createdim` now takes an additional argument which specifies whether the dim allows a glue (i.e., whether it would be a skip or a dimen).  This eliminates the previous strategy of looking up the known glues, speeding up the process of creating all the dims.
 
 ### Deprecated
 - The count `grefinalpenalty` no longer has any effect and will be removed in a future release.

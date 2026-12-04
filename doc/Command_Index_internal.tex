@@ -1,7 +1,7 @@
 % !TEX root = GregorioRef.tex
 % !TEX program = LuaLaTeX+se
 %
-% Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+% Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
 %
 % This file is part of Gregorio.
 %
@@ -68,6 +68,54 @@ Macro that handles obsolescence errors.
   \#2 & string & name of the correct macro to use\\
 \end{argtable}
 
+\macroname{\textbackslash gre@processvisibility}{\#1\#2\#3\#4\#5}{gregoriotex-common.tex}
+Helper macro to process visibility values with phantom support.  Accepts \texttt{visible}, \texttt{invisible}, \texttt{phantom}, and \texttt{hphantom} as input and executes the appropriate command while setting the phantom wrapper counter.
+
+\begin{argtable}
+  \#1 & \texttt{visible} & Element is shown normally.\\
+  & \texttt{invisible} & Element is hidden and takes no space.\\
+  & \texttt{phantom} & Element is hidden but preserves both horizontal and vertical space.\\
+  & \texttt{hphantom} & Element is hidden but preserves only horizontal space.\\
+  \#2 & command & Command to execute when the element is visible (\eg \verb=\gre@showlyricstrue=).\\
+  \#3 & command & Command to execute when the element is invisible (\eg \verb=\gre@showlyricsfalse=).\\
+  \#4 & count & Phantom wrapper count variable to set (\eg \verb=\gre@lyrics@phantomwrapper=).\\
+  \#5 & string & Macro name for error messages (\eg \verb=\protect\gresetlyrics=).\\
+\end{argtable}
+
+\macroname{\textbackslash gre@processvisibilitynophantom}{\#1\#2\#3\#4}{gregoriotex-common.tex}
+Simplified version of \verb=\gre@processvisibility= for commands that do not support phantom options.  Only accepts \texttt{visible} and \texttt{invisible}.
+
+\begin{argtable}
+  \#1 & \texttt{visible} & Element is shown normally.\\
+  & \texttt{invisible} & Element is hidden.\\
+  \#2 & command & Command to execute when visible.\\
+  \#3 & command & Command to execute when invisible.\\
+  \#4 & string & Macro name for error messages.\\
+\end{argtable}
+
+\macroname{\textbackslash gre@processvisibilitywithphantom}{\#1\#2\#3\#4\#5}{gregoriotex-common.tex}
+Simplified version of \verb=\gre@processvisibility= that accepts \texttt{visible}, \texttt{invisible}, and \texttt{phantom} (but not \texttt{hphantom}).  Unlike the full version, both \texttt{visible} and \texttt{phantom} execute the same visibility command, differing only in the phantom wrapper counter value.
+
+\begin{argtable}
+  \#1 & \texttt{visible} & Element is shown normally.\\
+  & \texttt{invisible} & Element is hidden and takes no space.\\
+  & \texttt{phantom} & Element is hidden but preserves horizontal space.\\
+  \#2 & command & Command to execute when visible or phantom.\\
+  \#3 & command & Command to execute when invisible.\\
+  \#4 & count & Phantom wrapper count variable to set.\\
+  \#5 & string & Macro name for error messages.\\
+\end{argtable}
+
+\macroname{\textbackslash gre@applyphantomwrapper}{\#1\#2}{gregoriotex-common.tex}
+Applies a \TeX\ phantom wrapper around content based on a counter value.  Used to make rendered content invisible while preserving its spacing.
+
+\begin{argtable}
+  \#1 & \texttt{0} & No wrapper; content is typeset normally.\\
+  & \texttt{1} & Wraps content in \verb=\phantom=, preserving both horizontal and vertical space.\\
+  & \texttt{2} & Wraps content in \verb=\hphantom=, preserving only horizontal space.\\
+  \#2 & content & The material to be (optionally) wrapped.\\
+\end{argtable}
+
 \macroname{\textbackslash gre@allowdeprecated@asboolean}{}{gregoriotex-main.tex}
 Macro that evaluates \texttt{true} or \texttt{false} depending on whether
 deprecated usage is allowed.  This is used to pass the value of
@@ -88,15 +136,12 @@ Macro to calculate \verb=\gre@constantglyphraise=
 \macroname{\textbackslash gre@calculate@additionalspaces}{}{gregoriotex-spaces.tex}
 Macro which initializes various dimensions and counts used for variable line height computation.
 
-\macroname{\textbackslash gre@calculate@textaligncenter}{\#1\#2\#3\#4}{gregoriotex-spaces.tex}
+\macroname{\textbackslash gre@calculate@textaligncenter}{\#1\#2}{gregoriotex-spaces.tex}
 Macro for calculating \verb=\gre@textaligncenter=.
 
 \begin{argtable}
-  \#1 & string & The carry-over letters from the previous syllable that should be moved to the current.\\
-  \#2 & string & The first part of the syllable (any preceding consonants in Latin).\\
-  \#3 & string & The middle part of the syllable (the vowel in Latin, the whole syllable in English).\\
-  \#4 & \texttt{0} & Calculation is being performed for the current syllable.\\
-  & \texttt{1} & Calculation is being performed for the next syllable.\\
+  \#1 & string & The first part of the syllable (any preceding consonants in Latin).\\
+  \#2 & string & The middle part of the syllable (the vowel in Latin, the whole syllable in English).\\
 \end{argtable}
 
 \macroname{\textbackslash gre@calculate@annotationtrueraise}{}{gregoriotex-spaces.tex}
@@ -169,16 +214,14 @@ Macro to calculate the distance from the beginning of the text of a syllable to 
   & \texttt{1} & perform this calculation for the next syllable
 \end{argtable}
 
-\macroname{\textbackslash gre@calculate@enddifference}{\#1\#2\#3\#4\#5}{gregoriotex-spaces.tex}
+\macroname{\textbackslash gre@calculate@enddifference}{\#1\#2\#3\#4}{gregoriotex-spaces.tex}
 Calculates the difference between the end of the notes and the end of the syllable text.  Also stores the value for the previous syllable if needed.  This is a time of use calculation.
 
 \begin{argtable}
   \#1 & length & the total width of the notes\\
   \#2 & length & the total width of the syllable text\\
   \#3 & length & the alignment distance for the text (\texttt{textaligncenter})\\
-  \#4 & length & the alignment distance for the notes (\texttt{notesaligncenter})\\
-  \#5 & \texttt{0} & do not save the value for the previous syllable before calculating the new value\\
-  & \texttt{1} & save the value for the previous syllable before calculating the new value
+  \#4 & length & the alignment distance for the notes (\texttt{notesaligncenter})
 \end{argtable}
 
 The formula used is \verb=#1 - #2 + #3 - #4= or (more sensibly) \verb=(#1 - #4) - (#2 - #3)=.  This is also equivalent to \verb=-#4 - \gre@dimen@begindifference + #3=, a fact we take advantage of when calculating the end difference for a bar syllable under the new bar spacing algorithm.
@@ -198,18 +241,6 @@ Rescales all the distances (and \texttt{stafflinefactor}) which are supposed to 
 \begin{argtable}
   \#1 & integer & the factor the distances are currently in\\
   \#2 & integer & the factor the distances are to be put into\\
-\end{argtable}
-
-\macroname{\textbackslash gre@calculate@nextbegindifference}{\#1\#2\#3\#4\#5\#6}{gregoriotex-spaces.tex}
-Macro to calculate \texttt{nextbegindifference}.
-
-\begin{argtable}
-  \#1 & string & the carry-over letters for the next syllable\\
-  \#2 & string & the first letters of the next syllable\\
-  \#3 & string & the middle letters of the next syllable (the vowel in Latin, the whole syllable in English)\\
-  \#4 & string & the end letters of the next syllable\\
-  \#5 & integer & the type of notes alignment.  See \Nameref{notesalign}.\\
-  \#6 & integer & the type of alteration.  See \Nameref{alterationtype}.\\
 \end{argtable}
 
 \macroname{\textbackslash gre@strip@pt}{\#1}{gregoriotex.sty \textup{and} gregoriotex.tex}
@@ -508,6 +539,9 @@ Macro to hold the height of the current flat for the secondary clef (\texttt{3} 
 \macroname{\textbackslash gre@currenttextabovelines}{}{gregoriotex-main.tex}
 Macro for storing the text which needs to be placed above the lines.
 
+\macroname{\textbackslash gre@count@abovelinestextalignment}{}{gregoriotex-main.tex}
+Count holding the default horizontal alignment of above-lines text relative to the note it is anchored to, used when an occurrence doesn't force its own alignment.  Values: \texttt{1}~=~left, \texttt{2}~=~center, \texttt{3}~=~right.  Set by \verb=\gresetabovelinestextalignment=.
+
 \macroname{\textbackslash gre@typesettextabovelines}{\#1\#2}{gregoriotex-main.tex}
 Macro for typesetting the text or nabc neumes above the lines.
 
@@ -517,14 +551,24 @@ Macro for typesetting the text or nabc neumes above the lines.
   & \texttt{1} & Use nabc neumes above the lines vertical spacing\\
 \end{argtable}
 
+\macroname{\textbackslash gre@typesettextbelowlines}{\#1}{gregoriotex-main.tex}
+Macro for typesetting the nabc neumes below the lines.
+
+\begin{argtable}
+  \#1 & string & nabc neumes to be typeset\\
+\end{argtable}
+
 \macroname{\textbackslash gre@dotranslationcenterend}{}{gregoriotex-main.tex}
 Macro to typeset a centered translation.
 
 \macroname{\textbackslash gre@generatelines}{}{gregoriotex-main.tex}
 Macro to (re)populate the box containing the lines.
 
-\macroname{\textbackslash gre@lastoflinecount}{}{gregoriotex-main.tex}
-Count to track where on the line we are.  Values are \texttt{0} (we are not near the end of a line), \texttt{1} (we’re at the last syllable of the line), and \texttt{2} (we just set the last syllable of the line and so are at the first syllable of a new line).
+\macroname{\textbackslash gre@staffdimensions@unzero}{}{gregoriotex-main.tex}
+Restores the staff dimensions (line height, inter-line space, staff height, and constant glyph raise) from their saved values if they were previously zeroed.  Only takes effect when \verb=\ifgre@staffdimensions@zeroed= is true; otherwise it is a no-op.
+
+\macroname{\textbackslash gre@staffdimensions@dozero}{}{gregoriotex-main.tex}
+Zeroes the staff dimensions (line height, inter-line space, staff height, and constant glyph raise) so that all vertical positioning collapses.  The pre-zeroed values are preserved in \verb=\gre@dimen@stafflineheight@saved=, \verb=\gre@dimen@interstafflinespace@saved=, and \verb=\gre@dimen@staffheight@saved= for later restoration.  Only takes effect when \verb=\ifgre@staffdimensions@zeroed= is false; otherwise it is a no-op.
 
 \macroname{\textbackslash gre@newlinecommon}{\#1\#2}{gregoriotex-main.tex}
 The macro which needs to be called each time a new lines is started.
@@ -536,24 +580,12 @@ The macro which needs to be called each time a new lines is started.
   & \texttt{1} & Do not adjust end of line (when already done by the new spacing algorithm)\\
 \end{argtable}
 
-\macroname{\textbackslash gre@endafterbar}{\#1}{gregoriotex-main.tex}
-Macro to call after ending a bar.
-
-\begin{argtable}
-  \#1 & \texttt{0} & We are at the end of a line\\
-  & \texttt{1} & We not at the end of a line\\
-\end{argtable}
-
-\macroname{\textbackslash gre@endofsyllable}{\#1\#2\#3}{gregoriotex-syllable.tex}
+\macroname{\textbackslash gre@endofsyllable}{\#1}{gregoriotex-syllable.tex}
 Macro called at end of a syllable, adds a penalty and a space.
 
 \begin{argtable}
-  \#1 & \texttt{0} & to only add the penalty\\
-  & \texttt{1} & adds both penalty and space\\
-  \#2 & \texttt{0} & if end of syllable\\
+  \#1 & \texttt{0} & if end of syllable\\
   & \texttt{1} & if end of word\\
-  \#3 & \texttt{1} & if next syllable is a bar\\
-  & \texttt{0} & otherwise\\
 \end{argtable}
 
 \macroname{\textbackslash gre@endofglyphcommon}{}{gregoriotex-syllable.tex}
@@ -595,34 +627,22 @@ Macro to find the alignment center for a group of notes.  The value is the dista
   \#1 & Note alignment type & See \ref{notesalign}\\
 \end{argtable}
 
-\macroname{\textbackslash gre@calculate@nextnotesaligncenter}{\#1\#2}{gregoriotex-syllable.tex}
-Same as previous, but for the next syllable.
+\macroname{\textbackslash gre@calculate@simplenotesaligncenter}{\#1}{gregoriotex-syllable.tex}
+Workhorse function behind \verb=\gre@calculate@notesaligncenter=.
 
 \begin{argtable}
   \#1 & Note alignment type & See \ref{notesalign}\\
-  \#1 & Alteration type & See \ref{alterationtype}\\
-\end{argtable}
-
-\macroname{\textbackslash gre@calculate@simplenotesaligncenter}{\#1\#2}{gregoriotex-syllable.tex}
-Workhorse function behind \verb=\gre@calculate@notesaligncenter= and\\ \verb=\gre@calculate@nextnotesaligncenter=.
-
-\begin{argtable}
-  \#1 & Note alignment type & See \ref{notesalign}\\
-  \#2 & \texttt{0} & this is for the current syllable\\
-  & \texttt{1} & this is for the next syllable\\
 \end{argtable}
 
 \macroname{\textbackslash gre@gregoriofontname}{}{gregoriotex-main.tex}
 Macro which stores the name of the currently selected font for the neumes.
 
-\macroname{\textbackslash gre@handleclivisspecialalignment}{\#1\#2\#3}{gregoriotex-syllable.tex}
+\macroname{\textbackslash gre@handleclivisspecialalignment}{\#1\#2}{gregoriotex-syllable.tex}
 Macro for aligning clivis syllables according to the flag \verb=\gre@clivisalignment=.
 
 \begin{argtable}
   \#1 & Gregorio\TeX\ glyph & Glyph to use when aligning clivis on its center\\
   \#2 & Gregorio\TeX\ glyph & Glyph to use when aligning clivis on the center of the first punctum\\
-  \#3 &  \texttt{0} & this is for the current syllable\\
-  & \texttt{1} & this is for the next syllable\\
 \end{argtable}
 
 \macroname{\textbackslash gre@hepisorline}{\#1\#2\#3\#4\#5\#6\#7}{gregoriotex-signs.tex}
@@ -724,6 +744,52 @@ Macro for populating \verb=\gre@box@syllablenotes=.
 
 \begin{argtable}
   \#1 & string & The contents to be placed in the box\\
+\end{argtable}
+
+\macroname{\textbackslash gre@applynotesphantom}{\#1\#2}{gregoriotex-syllable.tex}
+Notes-specific phantom wrapper that keeps NABC visible while making notes invisible.  It sets \verb=\ifgre@notes@invisrender= to true so that glyph rendering code suppresses note output, then typesets the content into a box and adjusts its dimensions according to the phantom mode.
+
+\begin{argtable}
+  \#1 & \texttt{0} & No wrapper (pass-through).\\
+  & \texttt{1} & Phantom mode: content is invisible but preserves full dimensions.\\
+  & \texttt{2} & Horizontal phantom mode: vertical dimensions (height and depth) are zeroed.\\
+  \#2 & content & The note material to render.\\
+\end{argtable}
+
+\macroname{\textbackslash gre@compute@nabc@extrakern}{}{gregoriotex-syllable.tex}
+Computes extra horizontal space needed when NABC neumes extend past the total width of the syllable notes.  If \verb=\gre@dimen@nabc@maxwidth= exceeds the width of \verb=\gre@box@syllablenotes=, the difference is stored in \verb=\gre@dimen@nabc@extrakern= and a kern of that amount is appended to the syllable notes box.
+
+\macroname{\textbackslash gre@check@nabc@needsspacing}{}{gregoriotex-syllable.tex}
+Checks if any NABC voice is visible and sets \verb=\ifgre@nabc@needsspacing= accordingly.  When true, horizontal spacing must be preserved even when notes are invisible, to prevent NABC neume overlap.
+
+\macroname{\textbackslash gre@nabconlyglyph}{\#1\#2\#3\#4\#5\#6\#7}{gregoriotex-syllable.tex}
+Zero-width glyph handler used by \verb=\gre@notes@rendernabc@tight=.  Triggers NABC rendering and computes the alignment center for the first glyph, but does not produce any note glyph output or advance the cursor.
+
+\begin{argtable}
+  \#1--\#7 & various & Same arguments as \verb=\GreGlyph=; all are consumed but only \#4 is used (for alignment center calculation on the first glyph).\\
+\end{argtable}
+
+\macroname{\textbackslash gre@notes@rendernabc@tight}{\#1}{gregoriotex-syllable.tex}
+Renders NABC neumes without preserving any note glyph or inter-element spacing.  Uses \verb=\gre@nabconlyglyph= instead of \verb=\GreGlyph= and suppresses all end-of-element and end-of-glyph callbacks, as well as bar output.  The total horizontal width comes entirely from \verb=\gre@compute@nabc@extrakern=.  This produces tighter spacing than the hphantom path.
+
+\begin{argtable}
+  \#1 & content & The notes material to process for NABC rendering.\\
+\end{argtable}
+
+\macroname{\textbackslash gre@noopglyph}{\#1\#2\#3\#4\#5\#6\#7}{gregoriotex-syllable.tex}
+No-op glyph handler that consumes the same arguments as \verb=\GreGlyph= but produces no visible output.  Used as a replacement for \verb=\GreGlyph= inside \verb=\gre@notes@rendernabc= to suppress note rendering while still allowing NABC callbacks to fire.
+
+\macroname{\textbackslash gre@noopglyphheights}{\#1\#2}{gregoriotex-syllable.tex}
+No-op glyph heights handler that consumes the same arguments as \verb=\GreGlyphHeights= but produces no output.  Used as a replacement for \verb=\GreGlyphHeights= when suppressing note rendering.
+
+\macroname{\textbackslash gre@suppress@bars}{}{gregoriotex-syllable.tex}
+Redefines all bar glyph macros (\verb=\GreDivisioMinimis=, \verb=\GreDivisioMinor=, etc.) to no-ops so that bars produce no output.  Used inside \verb=\gre@notes@rendernabc= and \verb=\gre@notes@rendernabc@tight=.
+
+\macroname{\textbackslash gre@notes@rendernabc}{\#1}{gregoriotex-syllable.tex}
+Renders the notes content with note glyphs replaced by no-ops and bars suppressed, so that only NABC callbacks execute.  Unlike \verb=\gre@notes@rendernabc@tight=, this version preserves inter-element and inter-glyph spacing.
+
+\begin{argtable}
+  \#1 & content & The notes material to process for NABC rendering.\\
 \end{argtable}
 
 \macroname{\textbackslash gre@symbolfontsize}{}{gregoriotex-symbols.tex}
@@ -915,16 +981,6 @@ is to allow text to go a bit further right, under the custos.  This shift is app
   \#1 & dimension & The \verb=enddifference= of the corresponding syllable\\
 \end{argtable}
 
-\macroname{\textbackslash gre@calculate@syllablefinalskip}{\#1\#2}{gregoriotex-spaces.tex}
-Macro computing the skip at the end of the syllable.
-
-\begin{argtable}
-  \#1 & \texttt{0} & if end of syllable\\
-  & \texttt{1} & if end of word\\
-  \#2 & \texttt{0} & if next syllable is normal\\
-  & \texttt{1} & if it’s a bar\\
-\end{argtable}
-
 \macroname{\textbackslash gre@convert}{}{gregoriotex-spaces.tex}
 Macro to hold the original distance which is to be scaled by \verb=\gre@changeonedimenfactor=
 
@@ -976,18 +1032,18 @@ Macro for defining the various types of horizontal episema porrectus.
   \#2 & string & Camel case name of horizontal episema porrectus to be defined\\
 \end{argtable}
 
-\macroname{\textbackslash gre@get@spaceskip}{\#1}{gregoriotex-signs.tex}
+\longmacroname{\textbackslash gre@get@spaceskip}{\#1}{gregoriotex-signs.tex}
 Loads \verb=\gre@skip@temp@four= with the appropriate rubber length given the
 desired case.
 
-\begin{argtable}
+\begin{longargtable}
   \#1 & \texttt{0} & Default space.\\
   & \texttt{1} & Zero-width space.\\
   & \texttt{2} & Space between flat or natural and a note.\\
   & \texttt{3} & Space between two puncta inclinata, descending.\\
   & \texttt{4} & Space between bivirga or trivirga.\\
   & \texttt{5} & space between bistropha or tristropha.\\
-  & \texttt{6} & Space after a punctum mora XXX: not used yet, not so sure it is a good idea\ldots\\
+  & \texttt{6} & Space after a punctum mora\\
   & \texttt{7} & Space between a punctum inclinatum and a punctum inclinatum debilis, descending.\\
   & \texttt{8} & Space between two puncta inclinata debilis.\\
   & \texttt{9} & Space before a punctum (or something else) and a punctum inclinatum.\\
@@ -1008,13 +1064,7 @@ desired case.
   & \texttt{24} & Space before a right-leaning puncta inclinatum when the pitch is ascending (up to 4 pitches away). \\
   & \texttt{25} & Space before a left-leaning puncta inclinatum when the pitch is descending (up to 4 pitches away). \\
   & \texttt{26} & Space after after a non-punctum inclinatum and before the upright punctum inclinatum. \\
-\end{argtable}
-
-\macroname{\textbackslash gre@nabcfontname}{}{gregoriotex-main.tex}
-Macro which stores the name of the currently selected font for \texttt{nabc}.
-
-\macroname{\textbackslash gre@nabcfontsize}{}{gregoriotex-main.tex}
-Macro which stores the size of the currently selected font for \texttt{nabc}.
+\end{longargtable}
 
 \macroname{\textbackslash gre@endsyllablepart}{}{gregoriotex-syllable.tex}
 Macro which stores the end part of the current syllable (that which comes after the alignment part).
@@ -1025,15 +1075,6 @@ Macro which stores the first part of the current syllable (that which comes befo
 \macroname{\textbackslash gre@middlesyllablepart}{}{gregoriotex-syllable.tex}
 Macro which stores the middle part of the current syllable (the part which aligns with the notes).
 
-\macroname{\textbackslash gre@nextendsyllablepart}{}{gregoriotex-syllable.tex}
-Macro which stores the end part of the next syllable (that which comes after the alignment part).
-
-\macroname{\textbackslash gre@nextfirstsyllablepart}{}{gregoriotex-syllable.tex}
-Macro which stores the first part of the next syllable (that which comes before the alignment part).
-
-\macroname{\textbackslash gre@nextmiddlesyllablepart}{}{gregoriotex-syllable.tex}
-Macro which stores the middle part of the next syllable (the part which aligns with the notes).
-
 \macroname{\textbackslash gre@fixdebug}{}{gregoriotex-common.tex}
 Fixes the raw \verb=\gre@debug= value for use with \verb=\gre@debugmsg=.
 
@@ -1043,50 +1084,6 @@ A macro which applies formatting that needs to apply to the whole syllable (rath
 \begin{argtable}
   \#1 & string & The syllable (usually built as \texttt{\small\pmac{gre@firstsyllablepart}\linebreak[1]\pmac{gre@middlesyllablepart}\linebreak[1]\pmac{gre@endsyllablepart}})\\
 \end{argtable}
-
-\macroname{\textbackslash gre@fixednexttextformat}{\#1}{gregoriotex-syllable.tex}
-A macro which applies formatting that needs to apply to the whole syllable (rather than the parts individually) for the next syllable.  Necessary to preserve ligatures across parts within a syllable.
-
-\begin{argtable}
-  \#1 & string & The syllable (usually built as \texttt{\small\pmac{gre@nextfirstsyllablepart}\linebreak[1]\pmac{gre@nextmiddlesyllablepart}\linebreak[1]\pmac{gre@nextendsyllablepart}})\\
-\end{argtable}
-
-\macroname{\textbackslash gre@if@rewritesyllable}{\#1\#2}{gregoriotex-syllable.tex}
-Performs \#1 if the syllable should be rewritten, else \#2.
-
-\begin{argtable}
-  \#1 & \TeX\ code & Code to perform when rewriting the syllable\\
-  \#2 & \TeX\ code & Code to perform when \emph{not} rewriting the syllable\\
-\end{argtable}
-
-\macroname{\textbackslash gre@push@endsyllable}{\#1}{gregoriotex-syllable.tex}
-Sets the save aliases to push the end-syllable part of the current syllable to the next syllable if necessary.
-
-\begin{argtable}
-  \#1 & link target & line:char:column for the link to use for the pushed syllable part\\
-\end{argtable}
-
-\macroname{\textbackslash gre@emit@syllabletext}{\#1}{gregoriotex-syllable.tex}
-Emits the text for the syllable, prepending the carry-over syllable part if necessary and consolidating the fixed text styles if possible.
-
-\begin{argtable}
-  \#1 & \TeX\ code & Code that emits the syllable text\\
-\end{argtable}
-
-\macroname{\textbackslash gre@emit@endsyllablepart}{}{gregoriotex-syllable.tex}
-Emits the text for the end syllable part if it \emph{is not} to be moved to the next syllable.
-
-\macroname{\textbackslash gre@emit@endsyllablepartfornextsyllable}{}{gregoriotex-syllable.tex}
-Emits the text for the end syllable part if it \emph{is} to be moved to the next syllable.  This is used when projecting the next syllable text while processing some syllable.
-
-\macroname{\textbackslash gre@syllable@args}{}{gregoriotex-syllable.tex}
-Saves the arguments to \verb=\GreSyllable=.  Needed so that \verb=\GreSyllable= can look forward to see if the next token is \verb=\GreBarSyllable=.
-
-\macroname{\textbackslash gre@syllable@expand}{}{gregoriotex-syllable.tex}
-Calls \verb=\gre@syllable@act=, passing the arguments saved in \verb=gre@syllable@args=.  Needed so that \verb=\GreSyllable= can look forward to see if the next token is \verb=\GreBarSyllable=.
-
-\macroname{\textbackslash gre@syllable@act}{\#1\#2\#3\#4\#5\#6\#7\#8\#9}{gregoriotex-syllable.tex}
-Typesets the syllable.  Same arguments as \verb=\GreSyllable=.  See the description of that macro for more information.  Needed so that \verb=\GreSyllable= can look forward to see if the next token is \verb=\GreBarSyllable=.
 
 \macroname{\textbackslash gre@gabcname}{}{gregoriotex-main.tex}
 Macro which holds the point-and-click file name.
@@ -1192,25 +1189,11 @@ Workhorse function behind \verb=\gresetgregoriofont=.
   & \texttt{granapadano} & Use the Grana Padano font.\\
 \end{argtable}
 
-\macroname{\textbackslash gre@syllable@end}{\#1\#2\#3\#4}{gregoriotex-syllable.tex}
-Macro to make a few checks and call the right macros between \verb=\endbeforebar=, \verb=\endofword=, \verb=\endofsyllable=.
-
-\begin{argtable}
-  \#1 & integer & the type of notes alignment of next syllable, from \#7 of \verb=\GreSyllable=.  See \Nameref{notesalign}.\\
-  \#2 & integer & the type of alteration of next syllable, from \#7 of \verb=\GreSyllable=.  See \Nameref{alterationtype}.\\
-  \#3 & string & next syllable text\\
-  \#4 & \texttt{0} & this syllable is not the end of a word\\
-  & \texttt{1} & this syllable is the end of a word\\
-\end{argtable}
-
 \macroname{\textbackslash gre@typeout}{\#1}{gregoriotex.sty \textup{and} gregoriotex.tex}
 Macro which points to \verb=\typeout= in \LaTeX\ or \verb=\message= in Plain \TeX.
 
 \macroname{\textbackslash gre@unsetfixedtextformat}{}{gregoriotex-syllable.tex}
 Macro which changes \verb=\gre@fixedtextformat= back to normal text.
-
-\macroname{\textbackslash gre@unsetfixednexttextformat}{}{gregoriotex-syllable.tex}
-Macro which changes \verb=\gre@fixednexttextformat= back to normal text.
 
 \macroname{\textbackslash gregoriotex@symbols@loaded}{}{gregoriotex-symbols.tex}
 Empty macro which is used to determine if the symbols have been loaded and prevent loading them again if they have.
@@ -1218,20 +1201,11 @@ Empty macro which is used to determine if the symbols have been loaded and preve
 \macroname{\textbackslash gre@hskip}{}{gregoriotex-signs.tex}
 Alias for \verb=\hskip= or \verb=\kern=.  We use this rather than those functions directly so that the same element can appear in discretionaries where \verb=\kern= is allowed but \verb=\hskip= is not by simply changing the assignment of this macro when we enter one.
 
-\macroname{\textbackslash gre@localleftbox}{}{gregoriotex-main.tex}
-Alias for \verb=\luatexlocalleftbox= or \verb=\localleftbox=, depending on \LaTeX\ version.
-
-\macroname{\textbackslash gre@localrightbox}{}{gregoriotex-main.tex}
-Alias for \verb=\luatexlocalrightbox= or \verb=\localrightbox=, depending on \LaTeX\ version.
-
 \macroname{\textbackslash gre@resizebox}{}{gregoriotex-main.tex}
 Alias for \verb=\resizebox=.
 
 \macroname{\textbackslash gre@dimension}{}{gregoriotex-spaces.tex}
 Workhorse function for setting distances in \verb=\grecreatedim= and \verb=\grechangedim=.
-
-\macroname{\textbackslash gre@luasavedim}{}{gregoriotex-spaces.tex}
-Makes a distance, which is a macro and therefore only visible in TeX code, also visible in Lua code.
 
 \macroname{\textbackslash gre@setstafflines}{\#1}{gregoriotex-main.tex}
 Sets the number of staff lines.
@@ -1301,15 +1275,6 @@ Workhorse behind \verb=\gresetgregoriofontscaled=.
   \#3 & integer & the scaling factor\\
 \end{argtable}
 
-\macroname{\textbackslash gre@calculate@barposition}{\#1\#2}{gregoriotex-spaces.tex}
-Macro for calculating the position of the elements of a bar syllable using the new bar positioning algorithm.
-
-\begin{argtable}
-  \#1 & 0 & bar is not the end of a word\\
-  & 1 & bar is the end of a word\\
-  \#2 & integer & alteration type of the first glyph in the next syllable.  See \Nameref{alterationtype}\\
-\end{argtable}
-
 \macroname{\textbackslash gre@newlinearg}{}{gregoriotex-syllable.tex}
 Macro for storing the argument for \verb=\gre@newlinecommon= when the line break must be delayed (i.e. in the new bar spacing algorithm).
 
@@ -1334,43 +1299,6 @@ Macro to typeset a punctum mora.
 \macroname{\textbackslash gre@changecavumhole}{\#1[\#2][\#3]}{gregoriotex-main.tex}
 Macro used by \verb=\grechangecavumglyph= to handle the optional arguments.
 
-\macroname{\textbackslash gre@alterationadjustment}{\#1}{gregoriotex-spaces.tex}
-Macro to make adjustments to \verb=nextbegindifference= in order to account for an alteration at the begining of the next syllable.
-
-\macroname{\textbackslash gre@punctummoraadjustment}{}{gregoriotex-spaces.tex}
-Macro to make adjustments to cursor position and \verb=previousenddifference= based on the presence of a punctum mora at the end of the last syllable.
-
-\macroname{\textbackslash gre@evaluatenextsyllable}{\#1}{gregoriotex-syllable.tex}
-Evaluates its first argument as an advance computation against the next syllable.  Twiddles the \verb=ifgre@evaluatingnextsyllable= flag around evaluation of the macro argument.
-
-\macroname{\textbackslash gre@clearsyllable}{\#1}{gregoriotex-spaces.tex}
-Prevents the current syllable from overlapping with the previous syllable.
-
-\begin{argtable}
-  \#1 & bar  & the current syllable is a bar syllable.\\
-      & note & the current syllable is a note syllable.\\
-\end{argtable}
-
-\macroname{\textbackslash gre@read@temp}{}{gregoriotex-main.tex}
-File handle used to mark auto-compiled gabc files as dependencies for tools
-like latexmk.
-
-\macroname{\textbackslash gre@arg@oftwo@first}{\#1\#2}{gregoriotex-syllable.tex}
-Evaluates to the first of its arguments.
-
-\begin{argtable}
-  \#1 & any & the first argument\\
-  \#2 & any & the second argument\\
-\end{argtable}
-
-\macroname{\textbackslash gre@arg@oftwo@second}{\#1\#2}{gregoriotex-syllable.tex}
-Evaluates to the second of its arguments.
-
-\begin{argtable}
-  \#1 & any & the first argument\\
-  \#2 & any & the second argument\\
-\end{argtable}
-
 \macroname{\textbackslash gre@parsecommas}{\#1\#2}{gregoriotex-common.tex}
 Runs a command for each string in a comma-separated list of strings.
 
@@ -1381,6 +1309,92 @@ Runs a command for each string in a comma-separated list of strings.
 
 \macroname{\textbackslash gre@parsecommas@options}{}{gregoriotex-common.tex}
 Internal to \verb|\gre@parsecommas|.
+
+\macroname{\textbackslash gre@nabcvoicechar}{[\optional{\#1}]\{\#2\}}{gregoriotex-nabc.tex}
+Prints the nabc glyphs for the given nabc string.
+
+\begin{argtable}
+  \#1 & integer & Optional. The nabc voice: 1 (default) = above staff, 2 = below staff.\\
+  \#2 & string & The \texttt{nabc} syntax which indicates what neumes are to be printed.\\
+\end{argtable}
+
+\macroname{\textbackslash gre@nabc@prepare}{\#1\#2}{gregoriotex-main.tex}
+Phase 1 of NABC two-phase processing: pre-evaluates NABC content, tracks the maximum NABC width in \verb=\gre@dimen@nabc@maxwidth= for right-overflow detection by \verb=\gre@compute@nabc@extrakern=, emits note-level kern for left overflow (in \texttt{neume} alignment mode) unless \verb=\ifgre@nabc@suppress@leftoverflow= is true, and saves the rendered content in a box register.
+
+\begin{argtable}
+  \#1 & content & The NABC content (from \textbackslash GreNABCChar)\\
+  \#2 & box register & Box register to save the rendered content to\\
+\end{argtable}
+
+\macroname{\textbackslash gre@nabc@place@voice@i}{}{gregoriotex-main.tex}
+Phase 2 of NABC two-phase processing for voice 1 (above staff): places the pre-rendered NABC voice 1 content from \textbackslash gre@box@nabc@voice@i at the correct vertical position above the staff.
+
+\macroname{\textbackslash gre@nabc@place@voice@ii}{}{gregoriotex-main.tex}
+Phase 2 of NABC two-phase processing for voice 2 (below staff): places the pre-rendered NABC voice 2 content from \textbackslash gre@box@nabc@voice@ii at the correct vertical position below the staff.
+
+\macroname{\textbackslash gre@nabc@pre@voice@i}{}{gregoriotex-main.tex}
+Deferred macro for phase~1 processing of NABC voice~1 (above staff).  Set by
+\verb=\GreSetNabcAboveLines= (or \verb=\GreSetNabcAboveLinesDeferred= when
+skip-alterations is enabled), called from \verb=\gre@newglyphcommon=.  When set
+by the deferred variant, guarded by \verb=\ifgre@nabc@in@alteration=: execution
+is postponed during free-standing alterations and fires at the next real glyph.
+After execution, resets itself to empty.
+
+\macroname{\textbackslash gre@nabc@pre@voice@ii}{}{gregoriotex-main.tex}
+Deferred macro for phase~1 processing of NABC voice~2 (below staff).  Set by
+\verb=\GreSetNabcBelowLines= (or \verb=\GreSetNabcBelowLinesDeferred= when
+skip-alterations is enabled), called from \verb=\gre@newglyphcommon=.  Mirrors
+\verb=\gre@nabc@pre@voice@i= for voice~2.  After execution, resets itself to empty.
+
+\macroname{\textbackslash gre@nabc@emit@voice@i}{}{gregoriotex-main.tex}
+Deferred macro for phase~2 processing of NABC voice~1 (above staff).  Set by
+\verb=\GreSetNabcAboveLines= (or \verb=\GreSetNabcAboveLinesDeferred=).  When
+set by the deferred variant, guarded by \verb=\ifgre@nabc@voice@i@ready= so it
+does not fire before phase~1 has completed.  After execution, resets itself to empty.
+
+\macroname{\textbackslash gre@nabc@emit@voice@ii}{}{gregoriotex-main.tex}
+Deferred macro for phase~2 processing of NABC voice~2 (below staff).  Set by
+\verb=\GreSetNabcBelowLines= (or \verb=\GreSetNabcBelowLinesDeferred=).  Mirrors
+\verb=\gre@nabc@emit@voice@i= for voice~2, guarded by \verb=\ifgre@nabc@voice@ii@ready=.
+
+\macroname{\textbackslash gre@setnabcalignment@global}{\#1}{gregoriotex-nabc.tex}
+Sets the default NABC horizontal alignment mode for all voices and clears any per-voice overrides.
+
+\begin{argtable}
+  \#1 & \texttt{neume} & Align to the neume (basic glyph + prepunctis), ignoring significative letters\\
+  & \texttt{full} & Align to the entire complex glyph descriptor (default)\\
+\end{argtable}
+
+\macroname{\textbackslash gre@setnabcalignment@voice}{[\#1]\{\#2\}}{gregoriotex-nabc.tex}
+Sets the NABC horizontal alignment mode for a specific voice.
+
+\begin{argtable}
+  \#1 & integer & The nabc voice number: 1 = above staff, 2 = below staff\\
+  \#2 & \texttt{neume} & Align to the neume (basic glyph + prepunctis), ignoring significative letters\\
+  & \texttt{full} & Align to the entire complex glyph descriptor (default)\\
+\end{argtable}
+
+\macroname{\textbackslash gre@setnabcskipalterations@global}{\#1}{gregoriotex-nabc.tex}
+Sets the skip-alterations flag for all NABC voices simultaneously.  Internal
+implementation of \verb=\gresetnabcskipalterations= when called without the
+optional voice argument.
+
+\begin{argtable}
+  \#1 & \texttt{true} & Enable skip-alterations for all voices\\
+  & \texttt{false} & Disable skip-alterations for all voices (default)\\
+\end{argtable}
+
+\macroname{\textbackslash gre@setnabcskipalterations@voice}{[\#1]\{\#2\}}{gregoriotex-nabc.tex}
+Sets the skip-alterations flag for a specific NABC voice.  Internal
+implementation of \verb=\gresetnabcskipalterations= when called with the
+optional voice argument.
+
+\begin{argtable}
+  \#1 & integer & The nabc voice number: 1 = above staff, 2 = below staff\\
+  \#2 & \texttt{true} & Enable skip-alterations for the given voice\\
+  & \texttt{false} & Disable skip-alterations for the given voice\\
+\end{argtable}
+
 
 \subsection{Auxiliary File}
 Gregorio\TeX\ creates its own auxiliary file (extension \texttt{gaux}) which it uses to store information between successive typesetting runs.  This allows for such features as the dynamic interline spacing.  The following functions are used to interact with that auxiliary file.
@@ -1419,6 +1433,16 @@ The font for some of the extra characters, such as the bar for barred letters.
 
 \macroname{\textbackslash gre@font@nabc}{}{gregoriotex-nabc.tex}
 The font for ancient notation.
+
+\macroname{\textbackslash gre@setnabcvoicefont}{[\optional{\#1}]\{\#2\#3\}}{gregoriotex-nabc.tex}
+Prints the nabc glyphs for the given nabc string.
+
+\begin{argtable}
+  \#1 & integer & Optional. The nabc voice: 1 (default) = above staff, 2 = below staff.\\
+  \#2 & string & the name of the font, either \texttt{gregall}, \texttt{grelaon}, or \texttt{gresgmodern}\\
+  \#3 & integer & point size at which the font should be loaded\\
+\end{argtable}
+
 
 \macroname{\textbackslash gre@font@initial}{}{gregoriotex.tex}
 The font for the default initial format in Plain \TeX.
@@ -1611,13 +1635,14 @@ number of lines for the staff.
 Alias that will hold the character for the dotted divisio maior backing for the
 current number of lines for the staff.
 
-\macroname{\textbackslash gre@nabccharno}{\#1\#2\#3}{gregoriotex-nabc.tex}
+\macroname{\textbackslash gre@nabccharno}{\#1\#2\#3\#4}{gregoriotex-nabc.tex}
 Prints the nabc glyphs for the given nabc string.
 
 \begin{argtable}
   \#1 & string & nabc code representing the character\\
   \#2 & string & name of nabc font to use\\
   \#3 & integer & scaling factor\\
+  \#4 & integer & voice number (1 = above staff, 2 = below staff)\\
 \end{argtable}
 
 
@@ -1699,9 +1724,6 @@ Boolean that tells us if the current glyph is the first glyph or not.
 \macroname{\textbackslash ifgre@rewritesyllables}{}{gregoriotex-syllable.tex}
 Boolean that enables moving the last part of a syllable to the next if there is no hyphen.
 
-\macroname{\textbackslash gre@attr@dash}{}{gregoriotex-main.tex}
-A Lua\TeX\ attribute which indicates whether a syllable takes a dash if it ends a line.
-
 \macroname{\textbackslash gre@attr@center}{}{gregoriotex-main.tex}
 A Lua\TeX\ attribute which indicates the type of translation centering.
 
@@ -1728,9 +1750,6 @@ Boolean which indicates whether the current note is on a line or not (used to ad
 
 \macroname{\textbackslash ifgre@lastendswithmora}{}{gregoriotex-syllable.tex}
 Boolean which indicates if the previous syllable ends with a punctum mora (set glyph by glyph, do not rely on it when typesetting glyph).
-
-\macroname{\textbackslash ifgre@thisendswithmora}{}{gregoriotex-syllable.tex}
-Same as previous one but for current syllable.
 
 \macroname{\textbackslash ifgre@ledgerline@above}{}{gregoriotex-spaces.tex}
 Boolean which indicates whether the system should act as if there is a ledger line above the staff.
@@ -1854,9 +1873,6 @@ Boolean for determining whether forced centers in gabc are allowed to determine 
 \macroname{\textbackslash ifgre@forcedcentering}{}{gregoriotex-syllable.tex}
 Boolean indicating that the current syllable had a forced center in the gabc which is to be respected.
 
-\macroname{\textbackslash ifgre@nextforcedcentering}{}{gregoriotex-syllable.tex}
-Boolean indicating that the next syllable had a forced center in the gabc which is to be respected.
-
 \macroname{\textbackslash ifgre@unbreakableendofelement}{}{gregoriotex-main.tex}
 Boolean used by \verb=\GreEndOfElement= to store whether the line may be broken at that point.
 
@@ -1885,6 +1901,62 @@ Boolean indicating whether the notes should be shown.
 \macroname{\textbackslash ifgre@nabcvoice@i@visible}{}{gregoriotex-nabc.tex}
 Boolean indicating whether the first nabc voice should be shown.
 
+\macroname{\textbackslash ifgre@nabcvoice@ii@visible}{}{gregoriotex-nabc.tex}
+Boolean indicating whether the second nabc voice should be shown.
+
+\macroname{\textbackslash ifgre@nabc@voice@i@skipalterations}{}{gregoriotex-nabc.tex}
+When true, NABC neumes for voice~1 are anchored to the first real square note,
+skipping any leading free-standing alteration signs.  Controlled by
+\verb=\gresetnabcskipalterations=.
+
+\macroname{\textbackslash ifgre@nabc@voice@ii@skipalterations}{}{gregoriotex-nabc.tex}
+When true, NABC neumes for voice~2 are anchored to the first real square note,
+skipping any leading free-standing alteration signs.  Mirrors
+\verb=\ifgre@nabc@voice@i@skipalterations= for voice~2.
+
+\macroname{\textbackslash ifgre@nabc@in@alteration}{}{gregoriotex-nabc.tex}
+Set to true by \verb=\gre@alteration@visible= around its internal call to
+\verb=\gre@newglyphcommon=, so that the deferred NABC pre/emit macros can detect
+they are being triggered by a free-standing alteration sign rather than by a real
+glyph and defer execution accordingly.
+
+\macroname{\textbackslash ifgre@nabc@voice@i@ready}{}{gregoriotex-main.tex}
+Set to true by \verb=\GreSetNabcAboveLinesDeferred= pre-phase when the NABC box
+for voice~1 has been filled, and cleared after the emit-phase places it.  The
+emit-phase checks this flag to avoid placing an empty box when called before
+phase~1 has executed.
+
+\macroname{\textbackslash ifgre@nabc@voice@ii@ready}{}{gregoriotex-main.tex}
+Set to true by \verb=\GreSetNabcBelowLinesDeferred= pre-phase when the NABC box
+for voice~2 has been filled, and cleared after the emit-phase places it.  Mirrors
+\verb=\ifgre@nabc@voice@i@ready= for voice~2.
+
+\macroname{\textbackslash ifgre@nabc@voice@i@altskipped}{}{gregoriotex-nabc.tex}
+Per-voice flag set to true by \verb=\GreSetNabcAboveLinesDeferred= pre-phase
+when it detects an alteration (via \verb=\ifgre@nabc@in@alteration=).  When the
+pre-phase later fires on a real glyph, this flag causes
+\verb=\ifgre@nabc@suppress@leftoverflow= to be set before calling
+\verb=\gre@nabc@prepare=, suppressing the left-overflow kern.  Cleared after use.
+
+\macroname{\textbackslash ifgre@nabc@voice@ii@altskipped}{}{gregoriotex-nabc.tex}
+Per-voice flag for voice~2.  Mirrors \verb=\ifgre@nabc@voice@i@altskipped= but
+used by \verb=\GreSetNabcBelowLinesDeferred=.
+
+\macroname{\textbackslash ifgre@nabc@suppress@leftoverflow}{}{gregoriotex-nabc.tex}
+Shared flag checked by \verb=\gre@nabc@prepare=.  When true, the left-overflow
+kern is suppressed.  Set and cleared by the deferred pre-phase around each call
+to \verb=\gre@nabc@prepare= (separately for each voice), so that the NABC neume
+does not push a preceding accidental unnecessarily to the left.
+
+\macroname{\textbackslash ifgre@staffdimensions@zeroed}{}{gregoriotex-main.tex}
+Boolean indicating whether the staff dimensions (line height, inter-line space, and total staff height) have been zeroed.  Set to true by \verb=\gre@staffdimensions@dozero= when lines are made invisible or hphantom, and cleared by \verb=\gre@staffdimensions@unzero= when lines are restored.
+
+\macroname{\textbackslash ifgre@nabc@needsspacing}{}{gregoriotex-syllable.tex}
+Boolean indicating whether any NABC voice is visible and therefore requires horizontal spacing to be preserved even when notes are invisible.  Set by \verb=\gre@check@nabc@needsspacing=.
+
+\macroname{\textbackslash ifgre@notes@invisrender}{}{gregoriotex-syllable.tex}
+Boolean indicating that notes are being typeset in invisible-rendering mode.  Set to true inside \verb=\gre@applynotesphantom= so that glyph rendering code can suppress note output while still allowing NABC neumes to be rendered.
+
 \macroname{\textbackslash ifgre@showlyrics}{}{gregoriotex-syllable.tex}
 Boolean indicating whether the lyrics should be shown.
 
@@ -1893,6 +1965,30 @@ Boolean indicating whether the translation should be shown.
 
 \macroname{\textbackslash ifgre@showabovelinestext}{}{gregoriotex-main.tex}
 Boolean indicating whether the above lines text should be shown.
+
+\macroname{\textbackslash gre@lyrics@phantomwrapper}{}{gregoriotex-syllable.tex}
+Count controlling the phantom wrapper mode for lyrics.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=, \texttt{2}~=~\verb=\hphantom=.  Set by \verb=\gresetlyrics=.
+
+\macroname{\textbackslash gre@notes@phantomwrapper}{}{gregoriotex-syllable.tex}
+Count controlling the phantom wrapper mode for notes.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=, \texttt{2}~=~\verb=\hphantom=.  Set by \verb=\gresetnotes=.
+
+\macroname{\textbackslash gre@abovelinestext@phantomwrapper}{}{gregoriotex-main.tex}
+Count controlling the phantom wrapper mode for above-lines text.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=.  Set by \verb=\gresetabovelinestext=.
+
+\macroname{\textbackslash gre@lines@phantomwrapper}{}{gregoriotex-main.tex}
+Count controlling the phantom wrapper mode for staff lines.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=, \texttt{2}~=~\verb=\hphantom=.  Set by \verb=\gresetlines=.
+
+\macroname{\textbackslash gre@translation@phantomwrapper}{}{gregoriotex-main.tex}
+Count controlling the phantom wrapper mode for the translation text.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=.  Set by \verb=\gresettranslation=.
+
+\macroname{\textbackslash gre@nabcvoice@i@phantomwrapper}{}{gregoriotex-nabc.tex}
+Count controlling the phantom wrapper mode for the first NABC voice.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=.  Set by \verb=\gresetnabc=.
+
+\macroname{\textbackslash gre@nabcvoice@ii@phantomwrapper}{}{gregoriotex-nabc.tex}
+Count controlling the phantom wrapper mode for the second NABC voice.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=.  Set by \verb=\gresetnabc=.
+
+\macroname{\textbackslash gre@clef@phantomwrapper}{}{gregoriotex-signs.tex}
+Count controlling the phantom wrapper mode for the clef.  Values: \texttt{0}~=~no wrapper, \texttt{1}~=~\verb=\phantom=, \texttt{2}~=~\verb=\hphantom=.  Set by \verb=\gresetclef=.
 
 \macroname{\textbackslash gre@count@initiallines}{}{gregoriotex-syllable.tex}
 Number of lines the initial takes up.
@@ -1912,9 +2008,6 @@ Boolean indicating that a syllable should be rewritten to improve ligature rende
 
 \macroname{\textbackslash ifgre@textcleared}{}{gregoriotex-syllable.tex}
 Boolean indicating that the text of this syllable should not overlap any previous syllable.
-
-\macroname{\textbackslash ifgre@evaluatingnextsyllable}{}{gregoriotex-syllable.tex}
-Boolean indicating that some aspect of the next syllable is being evaluated in advance.
 
 \macroname{\textbackslash ifgre@noteadditionalspacelinestext}{}{gregoriotex-main.tex}
 Boolean indicating that the additional space needed between the notes and the lyrics due to really low notes should follow the user setting of noteadditionalspacelinestext (as opposed to being calculated automatically, the default).
@@ -1962,6 +2055,9 @@ Internal to \verb|\gre@syllable@act|.
 An attribute to mark various parts of the score. \verb|gre@attr@part| is the attribute, while \verb|gre@attrid@part| is the attribute number (to be used with \verb|\hbox attr|).
 1 = commentary, 2 = stafflines, 3 = initial.
 
+\macroname{\textbackslash gre@unset@glyph@heights}{}{gregoriotex-syllable.tex}
+Undo the attributes set by \verb|\GreGlyphHeights|.
+
 \subsection{Boxes}
 
 Boxes are used to store elements of the score before they are printed for the purposes of reusing them and/or measuring them in order to determine their appropriate placement.
@@ -2007,6 +2103,15 @@ Box holding the text associated with a syllable.
 
 \macroname{\textbackslash gre@box@hep}{}{gregoriotex-chars.tex}
 Box holding the horizontal episema.
+
+\macroname{\textbackslash gre@box@nabctemp}{}{gregoriotex-nabc.tex}
+Temporary box used during NABC two-phase processing to pre-evaluate NABC content and trigger Lua-side calculations (such as left overflow in \texttt{neume} alignment mode).
+
+\macroname{\textbackslash gre@box@nabc@voice@i}{}{gregoriotex-nabc.tex}
+Box for saving NABC voice 1 (above staff) content between phase 1 (prepare) and phase 2 (place) of the two-phase processing. The two-phase approach ensures all note-level kerns are emitted before any voice hbox is placed, guaranteeing correct horizontal alignment.
+
+\macroname{\textbackslash gre@box@nabc@voice@ii}{}{gregoriotex-nabc.tex}
+Box for saving NABC voice 2 (below staff) content between phase 1 (prepare) and phase 2 (place) of the two-phase processing. The two-phase approach ensures all note-level kerns are emitted before any voice hbox is placed, guaranteeing correct horizontal alignment.
 
 
 \subsection{Protrusion factors}
@@ -2077,8 +2182,23 @@ Distance representing the difference between the actual size of the staff lines 
 \macroname{\textbackslash gre@dimen@stafflineheight}{}{gregoriotex-spaces.tex}
 The height of the staff line.
 
+\macroname{\textbackslash gre@dimen@stafflineheight@saved}{}{gregoriotex-main.tex}
+Saved (pre-zeroed) value of the staff line height.  This dimension always holds the true computed value of \verb=\gre@dimen@stafflineheight= regardless of whether staff dimensions have been zeroed.  Computed as \texttt{stafflinethicknessbase $\times$ stafflinefactor}.
+
 \macroname{\textbackslash gre@dimen@interstafflinespace}{}{gregoriotex-spaces.tex}
 The space between the lines.
+
+\macroname{\textbackslash gre@dimen@interstafflinespace@saved}{}{gregoriotex-main.tex}
+Saved (pre-zeroed) value of the inter-staff-line space.  This dimension always holds the true computed value of \verb=\gre@dimen@interstafflinespace= regardless of whether staff dimensions have been zeroed.
+
+\macroname{\textbackslash gre@dimen@staffheight@saved}{}{gregoriotex-main.tex}
+Saved (pre-zeroed) value of the total staff height.  This dimension always holds the true computed value of \verb=\gre@dimen@staffheight= regardless of whether staff dimensions have been zeroed.  Computed from \verb=\gre@dimen@stafflineheight@saved= and \verb=\gre@dimen@interstafflinespace@saved=.
+
+\macroname{\textbackslash gre@dimen@nabc@maxwidth}{}{gregoriotex-syllable.tex}
+Tracks the maximum NABC width for the current syllable across all voices.  Used to detect when NABC extends past the total glyph width and extra horizontal space is needed at the end of the syllable to prevent overlap with the next NABC.  Reset to 0pt at the start of each syllable.
+
+\macroname{\textbackslash gre@dimen@nabc@extrakern}{}{gregoriotex-syllable.tex}
+Stores the extra kern needed at the end of the syllable to accommodate NABC overflow.  Computed by \verb=\gre@compute@nabc@extrakern= during the pre-measurement pass in \verb=\gre@syllablenotes= and applied after the real notes typesetting in \verb=\GreSyllable=.  Reset to 0pt at the start of each syllable.
 
 \macroname{\textbackslash gre@dimen@glyphraisevalue}{}{gregoriotex-spaces.tex}
 The value that a particular glyph must be raised to be set in the correct position.
@@ -2088,22 +2208,8 @@ Distance from the end of the notes to the end of the text for the previous sylla
 
 For regular syllables and bar syllables using the old bar spacing algorithm this is calculated using \verb=\gre@calculate@enddifference=.  For bar syllables using the new bar spacing algorithm the calculation is \texttt{\small-\pmac{wd}\pmac{gre@box@syllabletext} - \pmac{gre@dimen@begindifference} + \pmac{wd}\pmac{gre@box@syllablenotes}}
 
-\macroname{\textbackslash gre@dimen@previousenddifference}{}{gregoriotex-spaces.tex}
-Stored value of enddifference prior to the current one.
-
-\macroname{\textbackslash gre@dimen@adjustedpreviousenddifference}{}{gregoriotex-spaces.tex}
-Stored value of enddifference prior to the current one after adjusting for the possibility of a punctum mora at the end of the last syllable (and the setting of \verb=\gre@count@aftermorashift=.
-
-\macroname{\textbackslash gre@skip@nextbegindifference}{}{gregoriotex-spaces.tex}
-The difference between the start of the notes and the start of the text for the next syllable.  Positive when when text begins first, negative in other case.
-
-\macroname{\textbackslash gre@skip@adjustednextbegindifference}{}{gregoriotex-spaces.tex}
-Only used in new bar spacing algorithm. It is \verb=grebegindifference= adjusted with \verb=alterationadjustmentbar= if relevant.
-
 \macroname{\textbackslash gre@dimen@begindifference}{}{gregoriotex-spaces.tex}
 The difference between the start of the notes and the start of the text for the current syllable.  Positive when when text begins first, negative in other case.  This means that \verb=\kern\gre@dimen@begindifference= will take you from the start of the notes to the start of the text.
-
-For regular syllables and bar syllables using the old bar spacing algorithm this is calculated as \texttt{\small\pmac{gre@dimen@notesaligncenter} - \pmac{gre@dimen@textaligncenter}}.  For bar syllables using the new bar spacing algorithm the calculation is \linebreak\texttt{\small-\pmac{wd}\pmac{gre@box@syllablenotes}/2 - \pmac{gre@dimen@bar@shift} - \pmac{gre@skip@bar@allocation} - \pmac{gre@dimen@adjustedpreviousenddifference} + \pmac{gre@skip@text@allocation} + \pmac{gre@dimen@text@shift} - \pmac{wd}\pmac{gre@box@syllabletext}/2}.
 
 \macroname{\textbackslash gre@dimen@lastglyphwidth}{}{gregoriotex-spaces.tex}
 The width of the last glyph.
@@ -2132,60 +2238,24 @@ The distance from the baseline of the initial to the baseline of the annotation.
 \macroname{\textbackslash gre@dimen@commentarytrueraise}{}{gregoriotex-spaces.tex}
 The distance from the baseline of the initial to the baseline of the commentary.
 
-\macroname{\textbackslash gre@skip@minTextDistance}{}{gregoriotex-spaces.tex}
-Minimum distance between text.
-
-\macroname{\textbackslash gre@skip@minNotesDistance}{}{gregoriotex-spaces.tex}
-Minimum distance between notes.
-
-\macroname{\textbackslash gre@dimen@curTextDistance}{}{gregoriotex-spaces.tex}
-Current distance between text.
-
-\macroname{\textbackslash gre@dimen@curNotesDistance}{}{gregoriotex-spaces.tex}
-Current distance between notes.
-
-\macroname{\textbackslash gre@skip@minShiftText}{}{gregoriotex-spaces.tex}
-Minimum shift required for the text.
-
-\macroname{\textbackslash gre@skip@minShiftNotes}{}{gregoriotex-spaces.tex}
-Minimum shift required for the notes.
-
 \macroname{\textbackslash gre@scaledist}{}{gregoriotex-spaces.tex}
 Working alias for \verb=\gre@skip@temp@one= or \verb=\gre@dimen@temp@one=, as appropriate, used when rescaling a distance due to a change in \verb=\gre@factor=.
 
-\macroname{\textbackslash gre@skip@syllablefinalskip}{}{gregoriotex-spaces.tex}
-The final distance to skip at the end of a syllable.
+\macroname{\textbackslash gre@dimen@nabcleftoverflow}{}{gregoriotex-nabc.tex}
+Dimension for communicating NABC left overflow from Lua to \TeX. When NABC alignment mode is \texttt{neume}, significative letters on the left side of a neume extend to the left of the neume body. This dimension holds the overflow width (set by Lua code during NABC rendering) so that the \TeX\ layer can reserve space at the note level to prevent overlap with previous elements. Reset to 0pt after each syllable.
+
+\macroname{\textbackslash gre@dimen@nabckernemitted}{}{gregoriotex-nabc.tex}
+Tracks the total kern emitted at the note level across all NABC voices for the current syllable. Used to coordinate left overflow handling between voice 1 (above staff) and voice 2 (below staff), ensuring that only the maximum overflow is applied. Reset to 0pt after each syllable.
 
 \macroname{\textbackslash greslurheight}{}{gregoriotex-signs.tex}
 Stores the computed height of a variable-length slur.  The control sequence name
 does not have the \texttt{@} symbol because this dimension is used within \MP{}.
-
-\macroname{\textbackslash gre@dimen@bar@shift}{}{gregoriotex-spaces.tex}
-Shift of the bar away from its center position to account for the offset limits in the new bar spacing algorithm.
-
-\macroname{\textbackslash gre@dimen@text@shift}{}{gregoriotex-spaces.tex}
-Shift of the text away from its center position to account for the offset limits in the new bar spacing algorithm.
-
-\macroname{\textbackslash gre@skip@bar@allocation}{}{gregoriotex-spaces.tex}
-Space allocated to the bar in the new bar spacing algorithm.
-
-\macroname{\textbackslash gre@skip@bar@requirement}{}{gregoriotex-spaces.tex}
-Space required by the bar in the new bar spacing algorithm.
-
-\macroname{\textbackslash gre@skip@text@allocation}{}{gregoriotex-spaces.tex}
-Space allocated to the text in the new bar spacing algorithm.
-
-\macroname{\textbackslash gre@skip@text@requirement}{}{gregoriotex-spaces.tex}
-Space required by the text in the new bar spacing algorithm.
 
 \macroname{\textbackslash gre@skip@bar@lastskip}{}{gregoriotex-signs.tex}
 Skip after the most recent bar.
 
 \macroname{\textbackslash gre@skip@punctummorashift}{}{gregoriotex-spaces.tex}
 Displacement of whole syllable to account for the presence of a punctum mora at the end of the previous syllable.
-
-\macroname{\textbackslash gre@skip@alterationshift}{}{gregoriotex-spaces.tex}
-Displacement of whole syllable to account for the presence of an alteration at the beginning of the next syllable.
 
 \macroname{\textbackslash gre@dimen@stafflinethicknessbase}{}{gregoriotex-main.tex}%
 \vspace*{-10ex}%
@@ -2235,14 +2305,6 @@ Macro called at the end of the score to restore the text penalties.
 Depending on version of Lua\TeX / \LaTeX, some primitives have different names
 We define the following local aliases to account for this eventuality.
 
-\macroname{\textbackslash gre@localleftbox}{}{gregoriotex-main.tex}
-Current primitive: \verb=\localleftbox=
-Legacy primitive: \verb=\luatexlocalleftbox=
-
-\macroname{\textbackslash gre@localrightbox}{}{gregoriotex-main.tex}
-Current primitive: \verb=\localrightbox=
-Legacy primitive: \verb=\luatexlocalrightbox=
-
 \macroname{\textbackslash gre@startlink}{}{gregoriotex-main.tex}
 Current primitive: \verb=\pdfextension startlink=
 Legacy primitive: \verb=\pdfstartlink=
@@ -2250,18 +2312,6 @@ Legacy primitive: \verb=\pdfstartlink=
 \macroname{\textbackslash gre@endlink}{}{gregoriotex-main.tex}
 Current primitive: \verb=\pdfextension endlink=
 Legacy primitive: \verb=\pdfendlink=
-
-\macroname{\textbackslash gre@savepos}{}{gregoriotex-main.tex}
-Current primitive: \verb=\savepos=
-Legacy primitive: \verb=\pdfsavepos=
-
-\macroname{\textbackslash gre@lastxpos}{}{gregoriotex-main.tex}
-Current primitive: \verb=\lastxpos=
-Legacy primitive: \verb=\pdflastxpos=
-
-\macroname{\textbackslash gre@lastypos}{}{gregoriotex-main.tex}
-Current primitive: \verb=\lastypos=
-Legacy primitive: \verb=\pdflastypos=
 
 
 \subsection{\LaTeX/Plain \TeX\ compatibility}

@@ -1,6 +1,6 @@
 --GregorioTeX Lua file.
 --
---Copyright (C) 2008-2025 The Gregorio Project (see CONTRIBUTORS.md)
+--Copyright (C) 2008-2026 The Gregorio Project (see CONTRIBUTORS.md)
 --
 --This file is part of Gregorio.
 --
@@ -24,16 +24,16 @@ local hpack, traverse, traverse_id, has_attribute, count, remove, insert_after, 
 gregoriotex = gregoriotex or {}
 local gregoriotex = gregoriotex
 
-local internalversion = '6.1.0' -- GREGORIO_VERSION (comment used by VersionManager.py)
+local internalversion = '6.2.0' -- GREGORIO_VERSION (comment used by VersionManager.py)
 
 local err, warn, info, log = luatexbase.provides_module({
     name               = "gregoriotex",
-    version            = '6.1.0', -- GREGORIO_VERSION
+    version            = '6.2.0', -- GREGORIO_VERSION
     greinternalversion = internalversion,
-    date               = "2025/02/28", -- GREGORIO_DATE_LTX
+    date               = "2026/04/19", -- GREGORIO_DATE_LTX
     description        = "GregorioTeX module.",
     author             = "The Gregorio Project (see CONTRIBUTORS.md)",
-    copyright          = "2008-2025 - The Gregorio Project",
+    copyright          = "2008-2026 - The Gregorio Project",
     license            = "GPLv3+",
 })
 
@@ -52,8 +52,18 @@ local rule = node.id('rule')
 local whatsit = node.id('whatsit')
 local rule = node.id('rule')
 local disc = node.id('disc')
+local temp = node.id('temp')
+
+local subtype_lineskip, subtype_baselineksip
+for i, t in ipairs(node.subtypes('glue')) do
+  if t == 'lineskip' then subtype_lineskip = i
+  elseif t == 'baselineskip' then subtype_baselineskip = i
+  end
+end
 
 local hyphen = tex.defaulthyphenchar or 45
+
+local syllable_id_attr = luatexbase.attributes['gre@attr@syllable@id']
 
 local part_attr = luatexbase.attributes['gre@attr@part']
 local part_commentary = 1
@@ -64,10 +74,16 @@ local part_translation = 5
 local part_alt = 6
 local part_nabc = 7
 local part_blnabc = 8
+local part_annotation = 9
 
-local dash_attr = luatexbase.attributes['gre@attr@dash']
-local potentialdashvalue   = 1
-local nopotentialdashvalue = 2
+local note_type_attr = luatexbase.attributes['gre@attr@note@type']
+local skip_type_attr = luatexbase.attributes['gre@attr@skip@type']
+
+--- Possible values of syllables[sid].dash
+local dash_maybedash = 1
+local dash_hasdash = 2
+local dash_endofword = 3
+local dash_forced = 5
 
 local center_attr = luatexbase.attributes['gre@attr@center']
 local startcenter = 1
@@ -75,12 +91,11 @@ local endcenter   = 2
 
 local glyph_top_attr = luatexbase.attributes['gre@attr@glyph@top']
 local glyph_bottom_attr = luatexbase.attributes['gre@attr@glyph@bottom']
+local nabc_baseraise_attr = luatexbase.attributes['gre@attr@nabc@baseraise']
 
 local alteration_type_attr = luatexbase.attributes['gre@attr@alteration@type']
 local alteration_pitch_attr = luatexbase.attributes['gre@attr@alteration@pitch']
 local alteration_id_attr = luatexbase.attributes['gre@attr@alteration@id']
-
-local syllable_id_attr = luatexbase.attributes['gre@attr@syllable@id']
 
 local cur_score_id = nil
 local score_inclusion = {}
@@ -124,14 +139,49 @@ local capture_header_macro = {}
 
 local per_line_dims = {}
 local per_line_counts = {}
-local saved_dims = {}
 
 local catcode_at_letter = luatexbase.catcodetables['gre@atletter']
 
 local first_line_prevdepth = 0
 
+-- Single-quotes s for safe use as one word in a shell command line.
+local function gre_shellquote(s)
+  return "'" .. s:gsub("'", "'\\''") .. "'"
+end
+
+-- Unlike os.spawn(), which execs cmd's arguments directly, io.popen() only
+-- takes a single command line run through /bin/sh -c. Quote each argument so
+-- that paths with spaces stay intact and shell metacharacters in filenames
+-- (e.g. from the .tex source) aren't interpreted as shell syntax.
+local function gre_build_cmdstr(cmd)
+  local quoted = {}
+  for i, a in ipairs(cmd) do
+    quoted[i] = gre_shellquote(a)
+  end
+  return table.concat(quoted, ' ')
+end
+
+-- Returns exit code (0 = success, positive = failure, nil = could not
+-- launch — caller interprets nil as shell-escape disabled).
+local function gre_exec(cmd)
+  -- Workaround for a LuaTeX bug: os.spawn() leaks open fds to the child on
+  -- Unix, corrupting \input state (see #1757). Use io.popen() there instead;
+  -- Windows is unaffected and keeps os.spawn().
+  if os.type ~= 'windows' then
+    local handle = io.popen(gre_build_cmdstr(cmd), 'r')
+    if handle then
+      handle:read('*all')
+      local ok, _, code = handle:close()
+      return ok and 0 or (code or 1)
+    end
+    return nil
+  else
+    return os.spawn(cmd)
+  end
+end
+
 local function get_prog_output(cmd, tmpname, fmt)
-  local rc = os.spawn(cmd)
+  local rc = gre_exec(cmd) or 1
   local content = nil
   if rc == 0 then
     local f = io.open(tmpname, 'r');
@@ -153,7 +203,7 @@ local function gregorio_exe()
     local exe_version
 
     -- first look for one with the exact version
-    real_gregorio_exe = 'gregorio-6_1_0' -- FILENAME_VERSION
+    real_gregorio_exe = 'gregorio-6_2_0' -- FILENAME_VERSION
     local cmd = {real_gregorio_exe, '-o', tmpname, test_snippet_filename}
     exe_version = get_prog_output(cmd, tmpname, '*line')
     if not exe_version then
@@ -258,6 +308,7 @@ end
 
 local function write_greaux()
   if is_greaux_write_needed() then
+    kpse.record_output_file(auxname)
     local aux = io.open(auxname, 'w')
     if aux then
       log("Writing %s", auxname)
@@ -351,10 +402,9 @@ local function init(arg)
   snippet_filename = basepath..'.gsnippet'
   snippet_logname = basepath..'.gsniplog'
 
-  -- to get latexmk to realize the aux file is a dependency
-  texio.write_nl('('..auxname..')')
   if lfs.isfile(auxname) then
     log("Reading %s", auxname)
+    kpse.record_input_file(auxname)
     local score_info = dofile(auxname)
     last_syllables = score_info.last_syllables or {}
     state_hashes = score_info.state_hashes or {}
@@ -392,53 +442,58 @@ local function init(arg)
   new_first_alterations = {}
 end
 
--- node factory
-local tmpnode = node.new(glyph, 0)
-tmpnode.font = 0
-tmpnode.char = hyphen
-local function gethyphennode()
-  return copy(tmpnode)
-end
-
-local function getdashnnode()
-  local hyphnode = gethyphennode()
-  local dashnode = hpack(hyphnode)
-  dashnode.shift = 0
-  return dashnode,hyphnode
-end
-
 -- a simple (for now) function to dump nodes for debugging
 local function dump_nodes_helper(head, indent)
+
+  local function d(x)
+    --return string.format('%dpt', x/2^16)
+    return string.format('%dsp', x)
+  end
+  
   local dots = string.rep('..', indent)
   for n in traverse(head) do
-    local ids = format("g=%s,%s,a=%s,%s",
-                       has_attribute(n, glyph_top_attr),
-                       has_attribute(n, glyph_bottom_attr),
-                       has_attribute(n, alteration_pitch_attr),
-                       has_attribute(n, alteration_id_attr))
+    local type = node.type(n.id)
+    local subtype
+    if node.subtypes(n.id) ~= nil then
+      subtype = node.subtypes(n.id)[n.subtype]
+    end
+    local attrs = format("syllable=%s,part=%s,note=%s,skip=%s,alt=%s",
+                         has_attribute(n, syllable_id_attr),
+                         has_attribute(n, part_attr),
+                         has_attribute(n, note_type_attr),
+                         has_attribute(n, skip_type_attr),
+                         has_attribute(n, alteration_type_attr)
+    )
     if n.id == hlist or n.id == vlist then
-      log(dots .. "%s [%s] width=%.2fpt height=%.2fpt depth=%.2fpt shift=%.2fpt {%s}", node.type(n.id), n.subtype, n.width/2^16, n.height/2^16, n.depth/2^16, n.shift/2^16, ids)
+      log(dots .. "%s [%s] width=%s height=%s depth=%s shift=%s glue_set=%s {%s}", type, subtype, d(n.width), d(n.height), d(n.depth), d(n.shift), n.glue_set, attrs)
     elseif n.id == rule then
-      log(dots .. "rule [%s] width=%.2fpt height=%.2fpt depth=%.2fpt", n.subtype, n.width/2^16, n.height/2^16, n.depth/2^16)
-    elseif n.id == whatsit and n.subtype == user_defined_subtype and n.user_id == marker_whatsit_id then
+      log(dots .. "rule [%s] width=%s height=%s depth=%s", subtype, d(n.width), d(n.height), d(n.depth))
+    elseif n.id == whatsit and subtype == user_defined_subtype and n.user_id == marker_whatsit_id then
       log(dots .. "marker-whatsit %s", n.value)
     elseif n.id == glue then
-      log(dots .. "glue [%s] width=%.2fpt", n.subtype, n.width/2^16)
-    elseif node.type(n.id) == 'penalty' then
-      log(dots .. "penalty %s {%s}", n.penalty, ids)
+      log(dots .. "glue [%s] width=%s stretch=%s shrink=%s {%s}", subtype, d(n.width), d(n.stretch), d(n.shrink), attrs)
+    elseif n.id == kern then
+      log(dots .. "kern [%s] kern=%s {%s}", subtype, d(n.kern), attrs)
+    elseif type == 'penalty' then
+      log(dots .. "penalty %s {%s}", n.penalty, attrs)
     elseif n.id == glyph then
       local f = font.fonts[n.font]
       local charname
       for k, v in pairs(f.resources.unicodes) do
         if v == n.char then charname = k end
       end
-      log(dots .. "glyph %s {%s}", charname, ids)
+      log(dots .. "glyph %s font=%d {%s}", charname, n.font, attrs)
     else
-      log(dots .. "node %s [%s] {%s}", node.type(n.id), n.subtype, ids)
+      log(dots .. "node %s [%s] {%s}", node.type(n.id), subtype, attrs)
     end
     if n.id == hlist or n.id == vlist then
       dump_nodes_helper(n.head, indent+1)
     elseif n.id == disc then
+      log(dots .. 'pre')
+      dump_nodes_helper(n.pre, indent+1)
+      log(dots .. 'post')
+      dump_nodes_helper(n.post, indent+1)
+      log(dots .. 'replace')
       dump_nodes_helper(n.replace, indent+1)
     end
   end
@@ -562,9 +617,9 @@ local function find_attr(cur, attr, val)
 end
 
 -- Recompute interline glue
-local function adjust_glue(glue)
+local function adjust_glue(g)
   -- Find previous line and its depth
-  local prevline = glue.prev
+  local prevline = g.prev
   while prevline ~= nil and prevline.id ~= hlist do
     prevline = prevline.prev
   end
@@ -575,25 +630,23 @@ local function adjust_glue(glue)
     prevdepth = prevline.depth
   end
     
-  debugmessage('adjust_glue', 'prev depth %.2f, cur height %.2f', prevdepth/2^16, glue.next.height/2^16)
+  debugmessage('adjust_glue', 'prev depth %.2f, cur height %.2f', prevdepth/2^16, g.next.height/2^16)
   debugmessage('adjust_glue', 'baselineskip width=%.2f', tex.baselineskip.width/2^16)
 
   local subtype = 'baselineskip'
-  debugmessage('adjust_glue', 'old glue is %s %spt plus %spt minus %spt', subtype, glue.width/2^16, glue.stretch/2^16, glue.shrink/2^16)
+  debugmessage('adjust_glue', 'old glue is %s %spt plus %spt minus %spt', subtype, g.width/2^16, g.stretch/2^16, g.shrink/2^16)
   
-  local new_width = tex.baselineskip.width - prevdepth - glue.next.height
+  local new_width = tex.baselineskip.width - prevdepth - g.next.height
   if new_width < tex.lineskiplimit then
-    glue.subtype = 1 -- lineskip
-    subtype = 'lineskip'
-    node.setglue(glue, node.getglue(tex.lineskip))
+    g.subtype = subtype_lineskip
+    node.setglue(g, node.getglue(tex.lineskip))
   else
-    new_subtype = 2 -- baselineskip
-    subtype = 'baselineskip'
-    node.setglue(glue, node.getglue(tex.baselineskip))
-    glue.width = new_width
+    g.subtype = subtype_baselineskip
+    node.setglue(g, node.getglue(tex.baselineskip))
+    g.width = new_width
   end
   
-  debugmessage('adjust_glue', 'new glue is %s %spt plus %spt minus %spt', subtype, glue.width/2^16, glue.stretch/2^16, glue.shrink/2^16)
+  debugmessage('adjust_glue', 'new glue is %s %spt plus %spt minus %spt', node.subtypes(glue)[g.id], g.width/2^16, g.stretch/2^16, g.shrink/2^16)
 end
 
 local function drop_initial(h)
@@ -680,48 +733,100 @@ local function compute_line_statistics(line, info)
       has_nabc = false,
       has_blnabc = false,
       glyph_top = 7, -- e = \gre@pitch@dummy
-      glyph_bottom = 7 -- e = \gre@pitch@dummy
+      glyph_bottom = 7, -- e = \gre@pitch@dummy
+      nabc_baseraise_max = 0,
+      blnabc_baseraise_min = 0,
+      nabc_max_depth = 0,
+      blnabc_max_height = 0
     }
   end
-  for n in traverse(line.head) do
-    if has_attribute(n, part_attr, part_translation) then
-      info.has_translation = true
-    elseif has_attribute(n, part_attr, part_alt) then
-      info.has_alt = true
-    elseif has_attribute(n, part_attr, part_nabc) then
-      info.has_nabc = true
-    elseif has_attribute(n, part_attr, part_blnabc) then
-      info.has_blnabc = true
-    else
-      if has_attribute(n, glyph_top_attr) then
-        if info.glyph_top == nil or has_attribute(n, glyph_top_attr) > info.glyph_top then
-          info.glyph_top = has_attribute(n, glyph_top_attr)
+  local function visit(list, voice)
+    for n in traverse(list) do
+      local child_voice = voice
+      if has_attribute(n, part_attr, part_translation) then
+        info.has_translation = true
+      elseif has_attribute(n, part_attr, part_alt) then
+        info.has_alt = true
+      -- Worst-case extent of each nabc row toward the staff -- depth for
+      -- nabc (the staff is below it), height for blnabc (above it).  This
+      -- is what adjust_additional_spaces measures to keep the row clear;
+      -- see nabc_overshoot there.  The nil guards matter: the traversal
+      -- descends into the tagged box, and the glue/kern nodes inside it
+      -- carry the same attribute but have no height/depth.
+      elseif has_attribute(n, part_attr, part_nabc) then
+        info.has_nabc = true
+        child_voice = 1
+        if n.depth and n.depth > info.nabc_max_depth then
+          info.nabc_max_depth = n.depth
+        end
+      elseif has_attribute(n, part_attr, part_blnabc) then
+        info.has_blnabc = true
+        child_voice = 2
+        if n.height and n.height > info.blnabc_max_height then
+          info.blnabc_max_height = n.height
+        end
+      else
+        if has_attribute(n, glyph_top_attr) then
+          if info.glyph_top == nil or has_attribute(n, glyph_top_attr) > info.glyph_top then
+            info.glyph_top = has_attribute(n, glyph_top_attr)
+          end
+        end
+        if has_attribute(n, glyph_bottom_attr) then
+          if info.glyph_bottom == nil or has_attribute(n, glyph_bottom_attr) < info.glyph_bottom then
+            info.glyph_bottom = has_attribute(n, glyph_bottom_attr)
+          end
         end
       end
-      if has_attribute(n, glyph_bottom_attr) then
-        if info.glyph_bottom == nil or has_attribute(n, glyph_bottom_attr) < info.glyph_bottom then
-          info.glyph_bottom = has_attribute(n, glyph_bottom_attr)
+      -- Checked unconditionally: this lives on the inner \raise'd box, not
+      -- the outer part_nabc/part_blnabc-tagged one; voice (inherited from
+      -- whichever of those wraps it) tells us which nabc line it's on.
+      -- Only the shift away from the staff is tracked per voice: nabc sits
+      -- above it, so an upward hX push (max) is what grows the row; blnabc
+      -- sits below, so a downward one (min) does.  The shift toward the
+      -- staff needs no accumulator -- it is already part of the glyph's
+      -- rendered extent, which nabc_overshoot measures directly.
+      local br = has_attribute(n, nabc_baseraise_attr)
+      if br then
+        if voice == 1 then
+          if br > info.nabc_baseraise_max then info.nabc_baseraise_max = br end
+        elseif voice == 2 then
+          if br < info.blnabc_baseraise_min then info.blnabc_baseraise_min = br end
         end
+      end
+      if n.id == hlist then
+        visit(n.head, child_voice)
+      elseif n.id == disc then
+        visit(n.replace, child_voice)
       end
     end
   end
+
+  visit(line.head, nil)
   debugmessage('compute_line_statistics', 'has_alt %s has_nabc %s has_translation %s glyph_top %s glyph_bottom %s', info.has_alt, info.has_nabc, info.has_translation, info.glyph_top, info.glyph_bottom)
   return info
+end
+
+local iftrue_token = token.create('iftrue')
+local function get_if(name)
+  -- Get the value of a TeX conditional, as a boolean.
+  -- The 'mode' attribute of tokens is not well-documented, but appears to distinguish \iftrue from \iffalse.
+  if not token.is_defined('if'..name) then err("couldn't get value of %s") end
+  return token.create('if'..name).mode == iftrue_token.mode
 end
 
 local function adjust_additional_spaces(line, info, linenum)
   -- Adjust the vertical positioning of all the parts of line, as well
   -- as its total height and the interline skip above the line.
   
-  local function get_space(name)
+  local function get_per_line_space(name)
     if per_line_dims[linenum] ~= nil and per_line_dims[linenum][name] ~= nil then
       return per_line_dims[linenum][name]
     else
-      return saved_dims[name]
+      return tex.sp(token.get_macro('gre@space@dimen@'..name))
     end
   end
   
-  local function get_count(name)
+  local function get_per_line_count(name)
     if per_line_counts[linenum] ~= nil and per_line_counts[linenum][name] ~= nil then
       return per_line_counts[linenum][name]
     else
@@ -730,71 +835,148 @@ local function adjust_additional_spaces(line, info, linenum)
   end
 
   -- distance between stafflines
-  local staffline_distance = math.floor((tex.dimen['gre@dimen@interstafflinedistancebase'] + tex.dimen['gre@dimen@stafflinethicknessbase']+1)/2) * tex.count['gre@factor'] -- rounding to get same result as the TeX \dimexpr this is based on
-  local note_additional_space_lines_text = get_space('noteadditionalspacelinestext') -- this may be different from staffline_distance under the legacy option \gresetnoteadditionalspacelinestext{manual}
+  local staffline_distance = tex.round((tex.dimen['gre@dimen@interstafflinedistancebase'] + tex.dimen['gre@dimen@stafflinethicknessbase'])/2) * tex.count['gre@factor']
+  local note_additional_space_lines_text
+  if get_if('gre@noteadditionalspacelinestext') then
+    note_additional_space_lines_text = get_per_line_space('noteadditionalspacelinestext') -- this may be different from staffline_distance under the legacy option \gresetnoteadditionalspacelinestext{manual}
+  else
+    note_additional_space_lines_text = staffline_distance
+  end
+
+  -- How much extra room a nabc row needs beyond its nominal gap to the
+  -- staff, given the worst-case extent its glyphs reach toward the staff.
+  -- That extent already includes any explicit hX pitch shift, because
+  -- '\raise'ing a glyph moves the ink into the box's height or depth, so
+  -- measuring it is enough -- adding a separate hX term on top would
+  -- reserve the same overlap risk twice.  clearance is the white space to
+  -- keep between the staff and the nearest ink: it is held back from the
+  -- nominal budget, so a glyph that would eat into it pushes the row away
+  -- by the difference instead.
+  local function nabc_overshoot(extent, budget_name, clearance)
+    return math.max(0, extent - math.max(0, get_per_line_space(budget_name) - clearance))
+  end
 
   -- thresholds for additional top/bottom spaces
-  local top_threshold = get_count('additionaltopspacethreshold')
-  local alt_threshold = get_count('additionaltopspacealtthreshold')
-  local nabc_threshold = get_count('additionaltopspacenabcthreshold')
-  local bottom_threshold = get_count('noteadditionalspacelinestextthreshold')
-  
-  -- recompute top and bottom pitches, since we can't access \gre@pitch@adjust@top and \gre@pitch@adjust@bottom
-  local adjust_bottom = bottom_threshold + 3
+  local top_threshold = get_per_line_count('additionaltopspacethreshold')
+  local alt_threshold = get_per_line_count('additionaltopspacealtthreshold')
+  local nabc_threshold = get_per_line_count('additionaltopspacenabcthreshold')
+  local bottom_threshold = get_per_line_count('noteadditionalspacelinestextthreshold')
+  local blnabc_threshold = get_per_line_count('additionalbottomspacenabcthreshold')
+
+  -- compute top and bottom pitches
+  local adjust_bottom = 3
   local adjust_top = 4 + 2*tex.count['gre@count@stafflines']
 
   -- compute additional top/bottom spaces
   local additional_top_space = math.max(0, info.glyph_top - adjust_top - top_threshold) * staffline_distance
   local additional_top_space_alt = math.max(0, info.glyph_top - adjust_top - alt_threshold) * staffline_distance
   local additional_top_space_nabc = math.max(0, info.glyph_top - adjust_top - nabc_threshold) * staffline_distance
-  local additional_bottom_space = math.max(0, adjust_bottom - info.glyph_bottom) * note_additional_space_lines_text
+  local additional_bottom_space = math.max(0, adjust_bottom + bottom_threshold - info.glyph_bottom) * note_additional_space_lines_text
+  -- blnabc gets the same treatment, but with its own threshold, the same
+  -- way nabc above the staff doesn't share additional_top_space's
+  local additional_bottom_space_nabc = math.max(0, adjust_bottom + blnabc_threshold - info.glyph_bottom) * note_additional_space_lines_text
 
   -- translation height
   local translation_height = 0
   if info.has_translation then
-    translation_height = get_space('translationheight')
+    translation_height = get_per_line_space('translationheight')
   end
 
   -- per-line changes to other spaces
-  local extra_space_lines_text = get_space('spacelinestext') - saved_dims['spacelinestext']
-  local extra_space_beneath_text = get_space('spacebeneathtext') - saved_dims['spacebeneathtext']
+  local extra_space_lines_text = get_per_line_space('spacelinestext') - tex.sp(token.get_macro('gre@space@dimen@spacelinestext'))
+  local extra_space_beneath_text = get_per_line_space('spacebeneathtext') - tex.sp(token.get_macro('gre@space@dimen@spacebeneathtext'))
 
   -- how much to raise/lower each part
   local commentary_raise = additional_top_space_alt
 
+  -- When staff dimensions are zeroed (lines hphantom/invisible), the
+  -- abovelinesnabcraise gap between the (invisible) staff top and NABC
+  -- is unnecessary whitespace.  Skip it so the NABC lines sit closer
+  -- to the lyrics/below-lines content.
+  local staff_zeroed = get_if('gre@staffdimensions@zeroed')
+
   local cur = 0 -- vertical position without any additional space
   local add = 0 -- with additional space
 
-  local nabc_raise
+  -- Room above nabc for a glyph pushed away from the staff by an hX code.
+  local nabc_baseraise_extra_top = math.max(0, info.nabc_baseraise_max)
+
+  local nabc_raise = 0
   if info.has_nabc then
-    cur = cur + get_space('abovelinesnabcraise')
-    add = math.max(add, cur + additional_top_space_nabc)
+    if not staff_zeroed then
+      cur = cur + get_per_line_space('abovelinesnabcraise')
+    end
+    local nabc_extra_bottom = nabc_overshoot(info.nabc_max_depth,
+      'abovelinesnabcheight', staffline_distance)
+    add = math.max(add, cur + additional_top_space_nabc + nabc_extra_bottom)
     nabc_raise = add
-    cur = cur + get_space('abovelinesnabcheight')
-    add = add + get_space('abovelinesnabcheight')
+    cur = cur + get_per_line_space('abovelinesnabcheight') + nabc_baseraise_extra_top
+    add = add + get_per_line_space('abovelinesnabcheight') + nabc_baseraise_extra_top
+  elseif info.has_blnabc and staff_zeroed then
+    -- When only blnabc is visible and the staff is collapsed, treat it
+    -- like nabc for stacking: reserve abovelinesnabcheight in the chain
+    -- so that above-lines text sits at the proper distance.  Without this,
+    -- the alt-text→blnabc gap would be much larger than alt-text→nabc
+    -- because belowlinesnabcheight (which normally pushes blnabc below
+    -- the staff) is significantly bigger than abovelinesnabcheight.
+    cur = cur + get_per_line_space('abovelinesnabcheight')
+    add = add + get_per_line_space('abovelinesnabcheight')
   end
 
   local alt_raise
   if info.has_alt then
-    cur = cur + get_space('abovelinestextraise')
+    cur = cur + get_per_line_space('abovelinestextraise')
     add = math.max(add, cur + additional_top_space_alt)
     alt_raise = add
-    cur = cur + get_space('abovelinestextheight')
-    add = add + get_space('abovelinestextheight')
+    cur = cur + get_per_line_space('abovelinestextheight')
+    add = add + get_per_line_space('abovelinestextheight')
   end
 
-  cur = cur + get_space('spaceabovelines')
+  cur = cur + get_per_line_space('spaceabovelines')
   add = math.max(add, cur + additional_top_space)
-  local height_increase = add - saved_dims['spaceabovelines']
+  local height_increase = add - get_per_line_space('spaceabovelines')
+
+  -- Mirror of nabc_extra_bottom above, for the staff blnabc hangs under.
+  -- The clearance is half of what the above-lines side asks for because
+  -- belowlinesnabcheight is a far more generous nominal gap than
+  -- abovelinesnabcheight: holding back a full staffline_distance there
+  -- pushed the row away from an already-comfortable staff.
+  local blnabc_extra_top = nabc_overshoot(info.blnabc_max_height,
+    'belowlinesnabcheight', staffline_distance/2)
+  -- Room below blnabc for a glyph pushed toward the lyrics by an hX code.
+  local blnabc_baseraise_extra_bottom = math.max(0, -info.blnabc_baseraise_min)
 
   local blnabc_lower = 0
   if info.has_blnabc then
-    blnabc_lower = get_space('belowlinesnabcheight')
+    if staff_zeroed and not info.has_nabc then
+      -- When only blnabc is visible and the staff is collapsed, don't
+      -- push blnabc down: it already sits at the same TeX base position
+      -- as nabc (both raised by spacelinestext when staffheight=0).
+      blnabc_lower = 0
+    else
+      -- Low notes push blnabc down too, same as they already push nabc up
+      -- above the staff -- otherwise blnabc would stay put while the note
+      -- underneath it keeps dropping.
+      blnabc_lower = get_per_line_space('belowlinesnabcheight') + additional_bottom_space_nabc + blnabc_extra_top
+    end
   end
-  local lyrics_lower = blnabc_lower + extra_space_lines_text + additional_bottom_space
+  -- Skip additional_bottom_space here if blnabc already carries it above,
+  -- so a low note doesn't push the lyrics down twice.
+  local lyrics_lower = blnabc_lower + extra_space_lines_text + blnabc_baseraise_extra_bottom
+  if not info.has_blnabc or (staff_zeroed and not info.has_nabc) then
+    lyrics_lower = lyrics_lower + additional_bottom_space
+  end
   local translation_lower = lyrics_lower + translation_height
   local everything_raise = translation_lower + extra_space_beneath_text
-  
+
+  -- When the staff is collapsed (lines, notes, and clef all hidden -- see
+  -- \gre@staffdimensions@reevaluate), adjust the annotation position so it
+  -- sits at the correct distance from the lyrics/initial.
+  local annotation_correction = 0
+  if staff_zeroed and info.has_blnabc and info.has_nabc then
+    annotation_correction = -get_per_line_space('belowlinesnabcheight')
+  end
+
   -- Recursively traverse the tree, shifting parts up or down. The notes stay put for now.
   local function visit(cur)
     local changed = false
@@ -825,6 +1007,12 @@ local function adjust_additional_spaces(line, info, linenum)
         child.head = node.insert_before(child.head, child.head, g)
         child.height = child.height + g.width
         changed = true
+      elseif child_part_attr == part_annotation then
+        if annotation_correction ~= 0 then
+          debugmessage('adjust_additional_spaces', 'shift annotation by %spt', annotation_correction/2^16)
+          child.shift = child.shift - annotation_correction
+          changed = true
+        end
       elseif child_part_attr == part_blnabc then
         debugmessage('adjust_additional_spaces', 'shift below-lines nabc down by %spt', blnabc_lower/2^16)
         child.shift = child.shift + blnabc_lower
@@ -877,42 +1065,98 @@ local function adjust_additional_spaces(line, info, linenum)
   end
 end
 
--- in each function we check if we really are inside a score,
--- which we can see with the dash_attr being set or not
+--- Callback for processing before ligaturing or kerning takes place.
+--- @param head node The list of nodes to be processed.
+--- @return node The processed list of nodes.
+local function ligaturing(head)
+  gregoriotex.save_syllable_texts(head)
+  head = node.ligaturing(head)
+  return head
+end
+
+--- Callback for processing after a paragraph is built but before line-breaking takes place.
+--- @param head node The list of nodes to be processed.
+--- @return node The processed list of nodes.
+local function pre_linebreak(head)
+  -- There are some lists that are not scores (e.g., braces) that we
+  -- don't want to process. The current heuristic is to skip the list
+  -- if it has zero width.
+  if node.dimensions(head) == 0 then return head end
+  --dump_nodes(head)
+  gregoriotex.scan_syllables(head)
+  gregoriotex.syllable_spacing()
+  gregoriotex.syllable_clearing()
+  gregoriotex.syllable_rewriting()
+  --dump_nodes(head)
+  return head
+end
+
+--- Add a hyphen to the end of a line.
+--- @param line node The list of nodes for the line.
+local function add_eol_hyphen(line)
+  -- Add an end-of-line dash to line, if necessary.
+
+  -- Find the last syllable on the line.
+  local last_sid
+  for n in traverse_id(hlist, line.head) do
+    if has_attribute(n, part_attr, part_lyrics) then
+      last_sid = has_attribute(n, syllable_id_attr)
+    end
+  end
+
+  if last_sid ~= nil then
+    debugmessage('hyphenation', 'last syllable on line: %d', last_sid)
+    -- Check if the last syllable needs a hyphen
+    if (gregoriotex.syllables[last_sid].dash == dash_maybedash or
+        gregoriotex.syllables[last_sid].dash == dash_forced) then
+      debugmessage('hyphenation', 'syllable %d needs hyphen', last_sid)
+      -- Due to syllable rewriting, the actual text may be in a syllable further to the left.
+      while last_sid ~= nil and gregoriotex.syllables[last_sid].is_merged do
+        debugmessage('hyphenation', 'syllable %d has been merged', last_sid)
+        last_sid = gregoriotex.syllables[last_sid].prev_sid
+      end
+      debugmessage('hyphenation', 'adding hyphen to syllable %d', last_sid)
+      gregoriotex.add_hyphen(gregoriotex.syllables[last_sid])
+    end
+  end
+end
+
 local function post_linebreak(h, groupcode, glyphes)
   --dump_nodes(h)
   -- TODO: to be changed according to the font
-  local lastseennode            = nil
   local centerstartnode         = nil
   local linenum                 = 0
   local syl_id                  = nil
   
-  -- we explore the lines
-  for line in traverse(h) do
-    if line.id == hlist and has_attribute(line, dash_attr) then
-      linenum = linenum + 1
-      debugmessage('linesglues', 'line %d: %s factor %.0f%%', linenum, glue_sign_name[line.glue_sign], line.glue_set*100)
-      centerstartnode = nil
+  for line in traverse_id(hlist, h) do
+    linenum = linenum + 1
+    debugmessage('linesglues', 'line %d: %s factor %.0f%%', linenum, glue_sign_name[line.glue_sign], line.glue_set*100)
+    centerstartnode = nil
 
-      for n in traverse_id(hlist, line.head) do
+    for n in traverse_id(hlist, line.head) do
+      -- Because some non-syllable boxes (like custoses) can have
+      -- out-of-order syllable ids, and every syllable is guaranteed
+      -- to have one text node, only record the syllable id for text
+      -- nodes.
+      if has_attribute(n, part_attr, part_lyrics) then
         syl_id = has_attribute(n, syllable_id_attr) or syl_id
-        if has_attribute(n, center_attr, startcenter) then
-          centerstartnode = n
-        elseif has_attribute(n, center_attr, endcenter) then
-          if not centerstartnode then
-            warn("End of a translation centering area encountered on a\nline without translation centering beginning,\nskipping translation...")
-          else
-            center_translation(centerstartnode, n, line.glue_set, line.glue_sign, line.glue_order)
-          end
+      end
+      if has_attribute(n, center_attr, startcenter) then
+        centerstartnode = n
+      elseif has_attribute(n, center_attr, endcenter) then
+        if not centerstartnode then
+          warn("End of a translation centering area encountered on a\nline without translation centering beginning,\nskipping translation...")
+        else
+          center_translation(centerstartnode, n, line.glue_set, line.glue_sign, line.glue_order)
         end
       end
+    end
 
-      if new_score_last_syllables and syl_id then
-        new_score_last_syllables[syl_id] = syl_id
-      end
+    if new_score_last_syllables and syl_id then
+      new_score_last_syllables[syl_id] = syl_id
     end
   end
-  
+
   -- Line height adjustment.
   if tex.count['gre@variableheightexpansion'] == 0 then -- uniform
     local info
@@ -972,38 +1216,7 @@ local function post_linebreak(h, groupcode, glyphes)
 
   -- Look for words that are broken across lines and insert a hyphen
   for line in traverse_id(hlist, h) do
-    if has_attribute(line, dash_attr) then
-      -- Look for the last node that has dash_attr > 0
-      local adddash=false
-      for n in traverse_id(hlist, line.head) do
-        -- If a syllable is not word-final, it may need a dash if it
-        -- ends up being line-final.
-        -- Note: This also loops over translations, but translations
-        -- come before lyrics, so they should never become lastseennode
-        if has_attribute(n, dash_attr, potentialdashvalue) then
-          adddash=true
-          lastseennode=n
-          -- if we encounter a text that doesn't need a dash, we acknowledge it
-        elseif has_attribute(n, dash_attr, nopotentialdashvalue) then
-          adddash=false
-        end
-      end
-
-      -- If the last syllable needed a dash, add it
-      if adddash then
-        local lastglyph
-        -- we traverse the list, to detect the font to use,
-        -- and also not to add an hyphen if there is already one
-        for g in node.traverse_id(glyph, lastseennode.head) do
-          lastglyph = g
-        end
-        if not (lastglyph.char == hyphen or lastglyph.char == 45) then
-          local dashnode, hyphnode = getdashnnode()
-          hyphnode.font = lastglyph.font
-          insert_after(lastseennode.head, lastglyph, dashnode)
-        end
-      end
-    end
+    add_eol_hyphen(line)
   end
 
   --dump_nodes(h)
@@ -1083,13 +1296,49 @@ local function get_score_font_unicode_pairs(name)
   return pairs(unicodes)
 end
 
-local inside_score = false
+--- Add GregorioTeX callbacks.
+local function add_callbacks()
+  debugmessage('callbacks', 'adding callbacks')
+  luatexbase.add_to_callback('post_linebreak_filter', post_linebreak, 'gregoriotex.post_linebreak', 1)
+  luatexbase.add_to_callback('hyphenate', disable_hyphenation, 'gregoriotex.disable_hyphenation', 1)
+  luatexbase.add_to_callback('ligaturing', ligaturing, 'gregoriotex.ligaturing')
+  luatexbase.add_to_callback('pre_linebreak_filter', pre_linebreak, 'gregoriotex.pre_linebreak', 1)
+end
+
+--- Remove GregorioTeX callbacks.
+local function remove_callbacks()
+  debugmessage('callbacks', 'removing callbacks')
+  luatexbase.remove_from_callback('post_linebreak_filter', 'gregoriotex.post_linebreak')
+  luatexbase.remove_from_callback('hyphenate', 'gregoriotex.disable_hyphenation')
+  luatexbase.remove_from_callback('ligaturing', 'gregoriotex.ligaturing')
+  luatexbase.remove_from_callback('pre_linebreak_filter', 'gregoriotex.pre_linebreak')
+end
+
+--- Called when a page is full and is about to be shipped out.
+--- @param head node The contents of the page.
+--- @return node The contents of the page.
+local function pre_output(head)
+  -- The output routine may add headers/footers, which should not be
+  -- processed like scores, so turn off our callbacks.
+  remove_callbacks()
+  return head
+end
+
+--- Called on various occasions, and in particular right after a page is shipped out.
+--- @param extrainfo string Information about what TeX's state is with respect to the 'current page.'
+local function buildpage(extrainfo)
+  if extrainfo == 'after_output' then
+    -- The output routine is done adding headers/footers, so turn our
+    -- callbacks back on.
+    add_callbacks()
+  end
+end
+
 --- Start a score
 -- Prepare all variables for processing a new score and add our callbacks
 -- @param score_id score identifier
 local function at_score_beginning(score_id)
   first_line_prevdepth = tex.prevdepth -- used in adjust_glue
-  inside_score = true
   local inclusion = score_inclusion[score_id] or 1
   score_inclusion[score_id] = inclusion + 1
   score_id = score_id..'.'..inclusion
@@ -1118,37 +1367,21 @@ local function at_score_beginning(score_id)
     new_first_alterations[score_id] = new_score_first_alterations
   end
 
-  luatexbase.add_to_callback('post_linebreak_filter', post_linebreak, 'gregoriotex.post_linebreak', 1)
-  luatexbase.add_to_callback("hyphenate", disable_hyphenation, "gregoriotex.disable_hyphenation", 1)
+  add_callbacks()
+  luatexbase.add_to_callback('pre_output_filter', pre_output, 'gregoriotex.pre_output')
+  luatexbase.add_to_callback('buildpage_filter', buildpage, 'gregoriotex.buildpage')
 end
 
 --- Finish a score
 -- Reset variables to out of score state and remove our callbacks
 local function at_score_end()
-  inside_score = false
-  luatexbase.remove_from_callback('post_linebreak_filter', 'gregoriotex.post_linebreak')
-  luatexbase.remove_from_callback("hyphenate", "gregoriotex.disable_hyphenation")
+  remove_callbacks()
+  luatexbase.remove_from_callback('pre_output_filter', 'gregoriotex.pre_output')
+  luatexbase.remove_from_callback('buildpage_filter', 'gregoriotex.buildpage')
   per_line_dims = {}
   per_line_counts = {}
-  saved_dims = {}
+  gregoriotex.free_syllables()
 end
-
---- Toggle the state of GregorioTeX callbacks.
--- Our callbacks can affect fancyhdr's ability to create multi-line headers/footers
--- By adding this function to fancyhdr's before and after hooks, our callbacks are removed
--- while processing headers/footers and then reinstated for the rest of the score.
-local function fancyhdr_toggle_callbacks()
-  if inside_score then
-    if luatexbase.is_active_callback('post_linebreak_filter','gregoriotex.post_linebreak') then
-      luatexbase.remove_from_callback('post_linebreak_filter', 'gregoriotex.post_linebreak')
-      luatexbase.remove_from_callback("hyphenate", "gregoriotex.disable_hyphenation")
-    else
-      luatexbase.add_to_callback('post_linebreak_filter', post_linebreak, 'gregoriotex.post_linebreak', 1)
-      luatexbase.add_to_callback("hyphenate", disable_hyphenation, "gregoriotex.disable_hyphenation", 1)
-    end
-  end
-end
-
 
 -- Inserted copy of https://github.com/ToxicFrog/luautil/blob/master/lfs.lua
 local windows = package.config:sub(1,1) == "\\"
@@ -1232,7 +1465,10 @@ local function compile_gabc(gabc_file, gtex_file, glog_file, allow_deprecated)
 
   table.extend(cmd, {'-W', '-o', gtex_file, '-l', glog_file, gabc_file})
   info("running: %s", table.concat(cmd, ' '))
-  res = os.spawn(cmd)
+  kpse.record_input_file(gabc_file)
+  kpse.record_output_file(glog_file)
+  kpse.record_output_file(gtex_file)
+  local res = gre_exec(cmd)
 
   if res == nil then
     err("\nSomething went wrong when executing\n    '%s'.\n"
@@ -1245,15 +1481,8 @@ local function compile_gabc(gabc_file, gtex_file, glog_file, allow_deprecated)
     err("\nSomething went wrong when executing\n    '%s'",
         table.concat(cmd, ' '))
   else
-    -- Open glog_file for writing so that the LuaTeX recorder knows that gregorio wrote to it.
-    local glog = io.open(glog_file, 'a')
-    if glog == nil then
-      warn("\n Unable to open %s for writing. If another program depends on %s, latexmk may not recognize the dependency", glog_file, glog_file)
-    else
-      glog:close()
-    end
     -- Copy the contents of glog_file into warnings.
-    glog = io.open(glog_file, 'r')
+    local glog = io.open(glog_file, 'r')
     if glog == nil then
       err("\n Unable to open %s for reading", glog_file)
     else
@@ -1261,22 +1490,6 @@ local function compile_gabc(gabc_file, gtex_file, glog_file, allow_deprecated)
         warn(line)
       end
       glog:close()
-    end
-    
-    if res ~= 0 then
-      err("\nAn error occured when compiling the score file\n"
-          .."'%s' with %s.\nPlease check your score file.", gabc_file,
-          gregorio_exe())
-    else
-      -- The next few lines would open the gtex file for writing so that LuaTeX records the fact that gregorio has written to it
-      -- when the -recorder option is used.
-      -- However, in restricted \write18 mode, the gtex file might not be writable. Since we're the sole consumer of the gtex file, it should be okay not to record the write.
-      local gtex = io.open(gtex_file, 'a')
-      if gtex == nil then
-        warn("\n Unable to open %s for writing. If another program depends on %s, latexmk may not recognize the dependency.", gtex_file, gtex_file)
-      else
-        gtex:close()
-      end
     end
   end
 end
@@ -1311,6 +1524,19 @@ local function locate_file(filename)
     end
   end
   return result
+end
+
+if lfs.mkdirp == nil then
+  -- Introduced in LuaTeX 1.18
+  function lfs.mkdirp(path)
+    local full=""
+    local r1,r2,r3
+    for sub in string.gmatch(path,"(/*[^\\/]+)") do
+      full=full..sub
+      r1,r2,r3 = lfs.mkdir(full)
+    end
+    return r1,r2,r3
+  end
 end
 
 local function include_score(gabc_file, force_gabccompile, allow_deprecated)
@@ -1366,6 +1592,8 @@ local function include_score(gabc_file, force_gabccompile, allow_deprecated)
       if gtex_timestamp < gabc_timestamp then
         log("%s has been modified and %s needs to be updated. Recompiling the gabc file", gabc_found, gtex_file)
         needs_compile = true
+      else
+        log("%s has not been modified. Using %s", gabc_found, gtex_file)
       end
     else
       log("The file %s does not exist. Compiling gabc file", gtex_file)
@@ -1404,6 +1632,7 @@ end
 
 local function direct_gabc(gabc, header, allow_deprecated)
   info('Processing gabc snippet...')
+  kpse.record_output_file(snippet_filename)
   local f = io.open(snippet_filename, 'w')
   -- trims spaces on both ends (trim6 from http://lua-users.org/wiki/StringTrim)
   gabc = gabc:match('^()%s*$') and '' or gabc:match('^%s*(.*%S)')
@@ -1653,11 +1882,6 @@ local function font_size()
   tex.print(string.format('%.2f', (unsafe_get_font_by_id(font.current()).size / 65536.0)))
 end
 
-local function save_dim(name, value)
-  debugmessage('save_dim', 'dim %s value %spt', name, tex.sp(value)/2^16)
-  saved_dims[name] = tex.sp(value)
-end
-
 local function change_next_score_line_dim(line_expr, name, value)
   for linenum_str in string.gmatch(line_expr, "%s*([^,]+)%s*") do
     local linenum = tonumber(linenum_str)
@@ -1692,7 +1916,7 @@ local function prep_save_position(index, fn)
 end
 
 local function save_position(index, which)
-  tex.print(catcode_at_letter, string.format([[\luatexlatelua{gregoriotex.late_save_position('%s', %d, %d, \number\gre@lastxpos, \number\gre@lastypos)}]], cur_score_id, index, which))
+  tex.print(catcode_at_letter, string.format([[\luatexlatelua{gregoriotex.late_save_position('%s', %d, %d, \number\lastxpos, \number\lastypos)}]], cur_score_id, index, which))
 end
 
 local function late_save_position(score_id, index, which, xpos, ypos)
@@ -1745,7 +1969,7 @@ local function save_euouae(index, which)
   if which == 1 then
     prep_save_position(index, compute_saved_newline_before_euouae)
   end
-  tex.sprint(catcode_at_letter, [[\gre@savepos]])
+  tex.sprint(catcode_at_letter, [[\savepos]])
   save_position(index, which)
 end
 
@@ -1851,6 +2075,14 @@ local function mode_part(part)
   end
 end
 
+--- Test whether a syllable is the last syllable in its line.
+--- Similar to is_last_syllable_on_line but meant to be called from Lua.
+--- @param sid number The id of the syllable to check.
+--- @return boolean Whether it is the last syllable in its line.
+local function is_last_syllable_id_on_line(sid)
+  return not score_last_syllables or score_last_syllables[sid]
+end
+
 -- this function is meant to be used from \ifcase; prints 0 for true and 1 for false
 local function is_last_syllable_on_line()
   if score_last_syllables then
@@ -1926,8 +2158,12 @@ gregoriotex.change_next_score_line_dim   = change_next_score_line_dim
 gregoriotex.change_next_score_line_count = change_next_score_line_count
 gregoriotex.set_base_output_dir          = set_base_output_dir
 gregoriotex.is_first_alteration          = is_first_alteration
-gregoriotex.fancyhdr_toggle_callbacks    = fancyhdr_toggle_callbacks
+gregoriotex.get_if                       = get_if
+gregoriotex.is_last_syllable_id_on_line  = is_last_syllable_id_on_line
+gregoriotex.hyphen                       = hyphen
+gregoriotex.dump_nodes                   = dump_nodes
 
 dofile(kpse.find_file('gregoriotex-nabc.lua', 'lua'))
 dofile(kpse.find_file('gregoriotex-signs.lua', 'lua'))
+dofile(kpse.find_file('gregoriotex-syllable.lua', 'lua'))
 dofile(kpse.find_file('gregoriotex-symbols.lua', 'lua'))

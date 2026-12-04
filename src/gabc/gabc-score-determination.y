@@ -4,7 +4,7 @@
  * This file implements the score parser.
  *
  * Gregorio score determination from gabc.
- * Copyright (C) 2006-2025 The Gregorio Project (see CONTRIBUTORS.md)
+ * Copyright (C) 2006-2026 The Gregorio Project (see CONTRIBUTORS.md)
  *
  * This file is part of Gregorio.
  *
@@ -238,6 +238,7 @@ static void end_definitions(void)
 static char position = WORD_BEGINNING;
 static gregorio_syllable *current_syllable = NULL;
 static char *abovelinestext = NULL;
+static gregorio_alt_alignment abovelinestext_alignment = ALT_DEFAULT;
 
 /*
  * Function called each time we find a space, it updates the current position.
@@ -487,7 +488,7 @@ static void add_auto_protrusion(char *protrusion)
         default:
             /* not reachable unless there's a programming error */
             /* LCOV_EXCL_START */
-            gregorio_fail2(add_auto_protrusion,
+            gregorio_fail(add_auto_protrusion,
                     "unsupported protruding punctuation: %c", *protrusion);
             break;
             /* LCOV_EXCL_STOP */
@@ -562,7 +563,8 @@ static void close_syllable(YYLTYPE *loc)
 
     gregorio_add_syllable(&current_syllable, number_of_voices, elements,
             first_text_character, first_translation_character, position,
-            abovelinestext, translation_type, no_linebreak_area, euouae, loc,
+            abovelinestext, abovelinestext_alignment, translation_type,
+            no_linebreak_area, euouae, loc,
             started_first_word, clear_syllable_text);
     if (!score->first_syllable) {
         /* we rebuild the first syllable if we have to */
@@ -591,6 +593,7 @@ static void close_syllable(YYLTYPE *loc)
     no_linebreak_area = NLBA_NORMAL;
     euouae = EUOUAE_NORMAL;
     abovelinestext = NULL;
+    abovelinestext_alignment = ALT_DEFAULT;
     for (i = 0; i < number_of_voices; i++) {
         elements[i] = NULL;
     }
@@ -718,6 +721,7 @@ static char *concatenate(char *first, char *const second) {
 %token VERB_BEGIN VERB_END
 %token CENTER_BEGIN CENTER_END
 %token ELISION_BEGIN ELISION_END
+%token LYRIC_TIE
 %token TRANSLATION_BEGIN TRANSLATION_END TRANSLATION_CENTER_END
 %token ALT_BEGIN ALT_END
 %token NLBA_B NLBA_E
@@ -890,12 +894,43 @@ note:
         if (nabc_state == 0)
             gregorio_message(_("Too many nabc segments"), "det_score", VERBOSITY_FATAL, 0);
     }
+    | NABC_MAJOR_CUT {
+        if (!nabc_lines) {
+            gregorio_message(_("You used character \"|\" in gabc without "
+                               "setting \"nabc-lines\" parameter. Please "
+                               "set it in your gabc header."),
+                             "det_score", VERBOSITY_FATAL, 0);
+        }
+        if (nabc_state == 0) {
+            gregorio_messagef("det_score", VERBOSITY_WARNING, 0,
+                _("Starting a new element with empty GABC notation at "
+                  "\"|\" separator (all %zu NABC voice(s) were already "
+                  "assigned to the previous element)."),
+                nabc_lines);
+            if (!elements[voice]) {
+                gregorio_add_element(&elements[voice], NULL);
+                current_element = elements[voice];
+            } else {
+                gregorio_element *last_element = current_element;
+                while (last_element->next) {
+                    last_element = last_element->next;
+                }
+                gregorio_add_element(&last_element, NULL);
+                current_element = last_element;
+            }
+        }
+        nabc_state = (nabc_state + 1) % (nabc_lines+1);
+    }
     | CLOSING_BRACKET {
-        elements[voice]=NULL;
+        if (nabc_state == 0) {
+            elements[voice]=NULL;
+        }
         nabc_state=0;
     }
     | closing_bracket_with_space {
-        elements[voice]=NULL;
+        if (nabc_state == 0) {
+            elements[voice]=NULL;
+        }
         nabc_state=0;
         update_position_with_space();
     }
@@ -1029,6 +1064,9 @@ character:
     | CHARACTERS {
         add_text($1.text);
     }
+    | LYRIC_TIE {
+        add_text(gregorio_strdup("~"));
+    }
     | style_beginning
     | style_end
     | special_style_beginning
@@ -1093,6 +1131,7 @@ translation:
 above_line_text:
     ALT_BEGIN CHARACTERS ALT_END {
         abovelinestext = $2.text;
+        abovelinestext_alignment = gregorio_char_to_alt_alignment($1.character);
     }
     ;
 

@@ -1,6 +1,6 @@
 %GregorioTeX main file.
 %
-% Copyright (C) 2007-2025 The Gregorio Project (see CONTRIBUTORS.md)
+% Copyright (C) 2007-2026 The Gregorio Project (see CONTRIBUTORS.md)
 %
 % This file is part of Gregorio.
 %
@@ -21,7 +21,7 @@
 
 % The version of gregorio. All gregoriotex*.tex files must have the same.
 % All gtex files must also have the same version.
-\xdef\gre@gregoriotexversion{6.1.0}% GREGORIO_VERSION - VersionManager.py
+\xdef\gre@gregoriotexversion{6.2.0}% GREGORIO_VERSION - VersionManager.py
 
 % first some macros to allow checks for version:
 % Tests that all gregoriotex files are of the same version.
@@ -39,88 +39,60 @@
 
 \def\gre@nothing{}%
 
-%%%%%%%%%%%%%%%
-%% Backwards Compatibility
-%%%%%%%%%%%%%%%
-
-% Depending on version of LuaTeX / LaTeX, some primitives have different names
-% We define local aliases for this eventuality, using \ifdefined to determine which
-% version of the primative is available.  In all cases the 'true' branch should be the
-% more recent version.
-\ifdefined\localleftbox%
-  \let\gre@localleftbox\localleftbox%
-\else%
-  \let\gre@localleftbox\luatexlocalleftbox%
-\fi%
-\ifdefined\localrightbox%
-  \let\gre@localrightbox\localrightbox%
-\else%
-  \let\gre@localrightbox\luatexlocalrightbox%
-\fi%
-\ifdefined\pdfextension%
-  \def\gre@startlink{\pdfextension startlink }%
-  \def\gre@endlink{\pdfextension endlink\relax}%
-\else%
-  \let\gre@startlink\pdfstartlink%
-  \let\gre@endlink\pdfendlink%
-\fi%
-\ifdefined\savepos%
-  \let\gre@savepos\savepos%
-\else%
-  \let\gre@savepos\pdfsavepos%
-\fi%
-\ifdefined\lastxpos%
-  \let\gre@lastxpos\lastxpos%
-\else%
-  \let\gre@lastxpos\pdflastxpos%
-\fi%
-\ifdefined\lastypos%
-  \let\gre@lastypos\lastypos%
-\else%
-  \let\gre@lastypos\pdflastypos%
-\fi%
+\def\gre@startlink{\pdfextension startlink }
+\def\gre@endlink{\pdfextension endlink\relax}
 
 %%%%%%%%%%%%%%%
 
 % an attribute to mark various parts of the score
 % 1 = commentary, 2 = stafflines, 3 = initial
 % 4 = lyrics, 5 = translation, 6 = alt, 7 = nabc, 8 = nabc below
-\newluatexattribute\gre@attr@part%
+% 9 = annotation, 10 = notes, 11 = syllable-final penalty
+\newattribute\gre@attr@part
   \edef\gre@attrid@part{\the\allocationnumber}
 
-% an attribute we put on the text nodes.
-% if it is 1, it means that there may be a dash here if this syllable is at the end of a line
-% if it is 2, it means that it's never useful to typeset a dash
-% if it is 0, it just means that we are in a score...
-\newluatexattribute\gre@attr@dash%
-
 % an attribute used for translation centering
-\newluatexattribute\gre@attr@center%
-
-\newluatexattribute\GreScoreId %
+\newattribute\gre@attr@center
 
 % attributes for tracking glyph heights
-\newluatexattribute\gre@attr@glyph@top %
-\newluatexattribute\gre@attr@glyph@bottom %
+\newattribute\gre@attr@glyph@top
+\newattribute\gre@attr@glyph@bottom
+
+% attribute recording a single nabc glyph's explicit hX pitch-code raise
+\newattribute\gre@attr@nabc@baseraise
 
 % attribute for syllable tracking
-\newluatexattribute\gre@attr@syllable@id %
+\newattribute\gre@attr@syllable@id
+
+% attributes for horizontal spacing
+% 1 = syllablefinalskip after syllable and penalty
+% 2 = between syllable left and text left
+% 3 = between text right and notes left
+% 4 = between notes right and syllable right
+% 5 = clearsyllable
+\newattribute\gre@attr@skip@type
+
+% attribute for special notes
+% 1 = punctum mora (including spacebeforesigns)
+% 2 = bar (including space before and after)
+% 3 = custos (including space and alteration)
+\newattribute\gre@attr@note@type
 
 % attributes for soft alterations
 
 % Alterations are numbered consecutively starting from 1. If an
 % alteration is set twice, once for measurement and once for printing,
 % they have the same id.
-\newluatexattribute\gre@attr@alteration@id %
+\newattribute\gre@attr@alteration@id
 
 % The pitch and type of an alteration.
-\newluatexattribute\gre@attr@alteration@pitch
+\newattribute\gre@attr@alteration@pitch
   \edef\gre@attrid@alteration@pitch{\the\allocationnumber}%
-\newluatexattribute\gre@attr@alteration@type % see \gre@alteration for codes
+\newattribute\gre@attr@alteration@type % see \gre@alteration for codes
   \edef\gre@attrid@alteration@type{\the\allocationnumber}%
 
-\newluatexcatcodetable\gre@atletter %
-\setluatexcatcodetable\gre@atletter{%
+\newcatcodetable\gre@atletter
+\setcatcodetable\gre@atletter{%
   \catcode`\@=11 %
 }%
 
@@ -181,9 +153,6 @@
 %% basic start
 %%%%%%%%%%%%%%%
 
-% Used for marking a gabc file read as a dependency
-\newread\gre@read@temp
-
 \def\gre@pitch@a{3}%
 \def\gre@pitch@b{4}%
 \def\gre@pitch@c{5}%
@@ -217,6 +186,15 @@
 %% vertical spaces
 %%%%%%%%%%%%%%%%%%%
 
+%% Flag and saved dimensions for zeroing staff geometry when lines are hidden.
+%% Must be declared before loading gregoriotex-spaces.tex because the
+%% calculate macros there check this flag.
+\newdimen\gre@dimen@stafflineheight@saved\relax%
+\newdimen\gre@dimen@interstafflinespace@saved\relax%
+\newdimen\gre@dimen@staffheight@saved\relax%
+\newif\ifgre@staffdimensions@zeroed%
+\gre@staffdimensions@zeroedfalse%
+
 \input gregoriotex-spaces.tex%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -247,18 +225,22 @@
 \def\gre@newlinecommon#1#2{%
   \gre@trace{gre@newlinecommon{#1}{#2}}%
   \ifgre@blockeolcustos\ifnum\gre@insidediscretionary=0\relax %
-     \gre@localrightbox{}%
+     \localrightbox{}%
   \fi\fi %
   \ifgre@boxing\else%
-    \global\gre@lastoflinecount=2\relax %
     \ifnum#2=0\relax %
-      % we have to repeat the end of syllable shifts here because the manual line breaks will occur before we get to the regular shifting code in \GreSyllable
+      % Place the penalty similarly to how the end-of-syllable penalty
+      % is placed.  However, if the line break occurs mid-syllable,
+      % these kerns as well as the end-of-syllable kerns will be
+      % incorrect because they use the enddifference of the whole
+      % syllable (issue #1738).
       \ifdim\gre@dimen@enddifference <0pt\relax%
         %% important, else we are not really at the end of the syllable
         \kern -\gre@dimen@enddifference\relax%
       \fi%
       \ifgre@eolshiftsenabled%
         \GreNoBreak% we want to make sure this shift doesn't get separated from the previous one if both occur
+        % bug: if the break occurs between notes, like (gzg), the enddifference is wrong (#1738)
         \gre@calculate@eolshift{\gre@dimen@enddifference}%
         \gre@debugmsg{eolshift}{Manual end of line shift: \the\gre@dimen@eolshift}%
         \kern -\gre@dimen@eolshift\relax%
@@ -272,7 +254,6 @@
       \or
         \gre@warning{Ignoring forced line break ('Z') at end of score.\MessageBreak Please use \protect\gresetlastline{ragged} to set the last line ragged, or \protect\gresetlastline{trimmed} to set the last line ragged and trim the staff lines}%
       \fi
-      \par
     % Otherwise, force a line break
     \else
       \ifnum#1=1\relax
@@ -281,6 +262,17 @@
         \hfill
       \fi
       \gre@penalty{-10001}%
+      % Having placed the penalty, we now return to where we were
+      % before. Because the penalty is guaranteed to cause a line
+      % break, these kerns will be discarded because they are at the
+      % beginning of a line. But we do this so that Lua pre_linebreak
+      % can measure distances accurately.
+      \ifdim\gre@dimen@enddifference<0pt
+        \kern \gre@dimen@enddifference
+      \fi
+      \ifgre@eolshiftsenabled
+        \kern \gre@dimen@eolshift
+      \fi
     \fi
   \fi %
   %%
@@ -437,7 +429,7 @@
     \gre@hskip\gre@skip@temp@four %
     \kern\gre@dimen@temp@five %
     \gre@debugmsg{annotation}{And place the annotation.}%
-    \raise\gre@dimen@annotationtrueraise\box\gre@box@annotation%
+    \hbox attr \gre@attrid@part=9 {\raise\gre@dimen@annotationtrueraise\box\gre@box@annotation}%
     \gre@debugmsg{annotation}{Move to beginning of staff.}%
     \kern\gre@dimen@temp@five %
   \fi %
@@ -563,8 +555,8 @@
   \gre@trace{gre@writemode{#1}{#2}{#3}}%
   \greannotation{%
     \gre@style@modeline #1\endgre@style@modeline %
-    \gre@style@modemodifier \directlua{gregoriotex.mode_part("\luatexluaescapestring{#2}")}\endgre@style@modemodifier %
-    \gre@style@modedifferentia \directlua{gregoriotex.mode_part("\luatexluaescapestring{#3}")}\endgre@style@modedifferentia %
+    \gre@style@modemodifier \directlua{gregoriotex.mode_part("\luaescapestring{#2}")}\endgre@style@modemodifier
+    \gre@style@modedifferentia \directlua{gregoriotex.mode_part("\luaescapestring{#3}")}\endgre@style@modedifferentia
     \relax %
   }%
   \relax %
@@ -649,28 +641,51 @@
 %% macro for putting text above lines for annotations and the like
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-% the code is a bit strange here: we always execute \gre@space@skip@spaceabovelines at the beginning of a glyph. This will:
+% the code is a bit strange here: we always execute \gre@space@dimen@spaceabovelines at the beginning of a glyph. This will:
 % - typeset the text above the lines if relevant, and making sure we execute it only once
 % - not do anything else
 
 \newif\ifgre@showabovelinestext%
 \gre@showabovelinestexttrue%
+\newcount\gre@abovelinestext@phantomwrapper%
+\gre@abovelinestext@phantomwrapper=0\relax%
 
 \def\gresetabovelinestext#1{%
+  \gre@processvisibilitywithphantom{#1}%
+    {\gre@showabovelinestexttrue}%
+    {\gre@showabovelinestextfalse}%
+    {\gre@abovelinestext@phantomwrapper}%
+    {\protect\gresetabovelinestext}%
+}%
+
+% document-wide default horizontal alignment of above-lines text relative to
+% the note/glyph it is anchored to; per-occurrence <alt-l/c/r> and
+% [alt-l/c/r:text] override this. 1=left, 2=center, 3=right.
+\newcount\gre@count@abovelinestextalignment%
+\gre@count@abovelinestextalignment=1\relax %
+
+\def\gresetabovelinestextalignment#1{%
   \IfStrEqCase{#1}{%
-    {visible}{\gre@showabovelinestexttrue}%
-    {invisible}{\gre@showabovelinestextfalse}%
+    {left}%
+      {\gre@count@abovelinestextalignment=1\relax}%
+    {center}%
+      {\gre@count@abovelinestextalignment=2\relax}%
+    {right}%
+      {\gre@count@abovelinestextalignment=3\relax}%
     }[% all other cases
-      \gre@error{Unknown option, "#1" for \protect\gresetabovelinestext\MessageBreak Possible options are: 'visible' and 'invisible'}%
+      \gre@error{Unrecognized option "#1" for \protect\gresetabovelinestextalignment\MessageBreak Possible options are: 'left', 'center', and 'right'}%
     ]%
 }%
 
 \xdef\gre@currenttextabovelines{}%
 
-\def\GreSetTextAboveLines#1{%
+% #1: alignment code, 0-3 (0 = inherit \gre@count@abovelinestextalignment,
+%     1 = left, 2 = center, 3 = right)
+% #2: the text
+\def\GreSetTextAboveLines#1#2{%
   \ifgre@showabovelinestext%
     \gdef\gre@currenttextabovelines{%
-      \gre@typesettextabovelines{#1}{0}%
+      \gre@typesettextabovelines{#1}{#2}{0}%
       \gdef\gre@currenttextabovelines{}%
       \relax %
     }%
@@ -678,10 +693,13 @@
 }%
 
 % typesets the text or nabc neumes above the line
-% #2: 0 = text, 1 = nabc
-\def\gre@typesettextabovelines#1#2{%
-  \gre@trace{gre@typesettextabovelines{#1}{#2}}%
-  \ifnum#2=0\relax%
+% #1: alignment code (text only; ignored for nabc), see \GreSetTextAboveLines
+% #2: text (or nabc neumes)
+% #3: 0 = text, 1 = nabc
+\def\gre@typesettextabovelines#1#2#3{%
+  \gre@trace{gre@typesettextabovelines{#1}{#2}{#3}}%
+  {% localize change to \gre@attr@part
+  \ifnum#3=0\relax%
     \gre@attr@part=6\relax
   \else%
     \gre@attr@part=7\relax
@@ -690,41 +708,181 @@
     + \gre@space@dimen@spacebeneathtext %
     + \gre@space@dimen@spacelinestext)\relax%
   \gre@debugmsg{spacing}{Raise alt text: \the\gre@dimen@temp@five}%
-  \leavevmode\raise\gre@dimen@temp@five\hbox to 0pt{%
-    \ifnum#2=0\relax
-      \gre@style@abovelinestext#1\endgre@style@abovelinestext
-    \else
-      #1%
-    \fi
+  \ifnum#3=1\relax%
+    % For NABC: pre-evaluate content in a box to trigger Lua execution,
+    % which may set \gre@dimen@nabcleftoverflow for 'neume' alignment mode.
+    \setbox\gre@box@nabctemp=\hbox{#2}%
+    % Reserve space at the note level for left-extending significative letters.
+    % Only emit additional kern beyond what was already emitted (by a previous
+    % voice).  The kern must NOT carry the nabc part attribute, otherwise the
+    % Lua post_linebreak filter will try to shift it (kerns have no shift field).
+    \ifdim\gre@dimen@nabcleftoverflow>\gre@dimen@nabckernemitted\relax%
+      \unsetattribute{\gre@attr@part}%
+      \kern\dimexpr(\gre@dimen@nabcleftoverflow-\gre@dimen@nabckernemitted)\relax%
+      \gre@attr@part=7\relax%
+      \global\gre@dimen@nabckernemitted=\gre@dimen@nabcleftoverflow\relax%
+    \fi%
+    \leavevmode\raise\gre@dimen@temp@five\hbox to 0pt{\unhbox\gre@box@nabctemp\hss}%
+  \else%
+    \gre@count@temp@one=#1\relax%
+    \ifnum\gre@count@temp@one=0\relax%
+      \gre@count@temp@one=\gre@count@abovelinestextalignment\relax%
+    \fi%
+    \leavevmode%
+    % Align the text within the anchor glyph's own width: \hss before it
+    % pushes it rightward (center, right), \hss after it absorbs the slack
+    % (left, center).  The inner box is exactly as wide as the glyph, so the
+    % glue does the alignment arithmetic; the outer \hbox to 0pt keeps the
+    % whole thing from occupying any horizontal space of its own.
+    \raise\gre@dimen@temp@five\hbox to 0pt{%
+      \hbox to \gre@dimen@lastglyphwidth{%
+        \ifnum\gre@count@temp@one>1\relax\hss\fi%
+        \gre@style@abovelinestext
+          \gre@applyphantomwrapper{\gre@abovelinestext@phantomwrapper}{#2}%
+        \endgre@style@abovelinestext
+        \ifnum\gre@count@temp@one<3\relax\hss\fi%
+      }%
     \hss}%
-  \unsetluatexattribute{\gre@attr@part}%
+  \fi%
+  }% restore \gre@attr@part
   \gre@trace@end%
 }%
 
-% similarly, but for typesetting Nabc neumes above lines
+% NABC two-phase processing macros.
+% Phase 1 (prepare): pre-evaluate Lua content, emit note-level kern for
+% overflow, and save the rendered content in a box register.
+% Phase 2 (place): emit the saved box at the correct position.
+% By splitting into two phases across all voices, we ensure that all
+% note-level kerns are emitted before any voice hbox is placed.  This
+% guarantees that each voice's hbox starts at position P + total_kern
+% (the max across all voices), so each voice's neume correctly aligns
+% with the GABC note regardless of the other voice's overflow.
 
-\xdef\gre@currentnabcvoice@i{}%
-\xdef\gre@currentnabcvoice@ii{}%
+% Phase 1: Pre-evaluate NABC content, emit kern, save content.
+% #1: content (from \GreNABCChar)
+% #2: box register to save to
+% Note: no part attribute is set here.  The part attribute (7 for voice 1,
+% 8 for voice 2) is applied only during Phase 2 (place), so that content
+% nodes do not carry a stray part=7 when preparing voice 2.
+\def\gre@nabc@prepare#1#2{%
+  \setbox\gre@box@nabctemp=\hbox{#1}%
+  % Track maximum NABC width for right-overflow detection (extra kern at
+  % syllable end).  Without this, \gre@compute@nabc@extrakern cannot detect
+  % when NABC content extends past the syllable notes width.
+  \ifdim\wd\gre@box@nabctemp>\gre@dimen@nabc@maxwidth\relax%
+    \global\gre@dimen@nabc@maxwidth=\wd\gre@box@nabctemp\relax%
+  \fi%
+  \ifgre@nabc@suppress@leftoverflow\else%
+    \ifdim\gre@dimen@nabcleftoverflow>\gre@dimen@nabckernemitted\relax%
+      \kern\dimexpr(\gre@dimen@nabcleftoverflow-\gre@dimen@nabckernemitted)\relax%
+      \global\gre@dimen@nabckernemitted=\gre@dimen@nabcleftoverflow\relax%
+    \fi%
+  \fi%
+  \global\setbox#2=\hbox{\unhbox\gre@box@nabctemp}%
+}%
 
+% Phase 2: Place voice 1 (above staff)
+\def\gre@nabc@place@voice@i{%
+  \gre@dimen@temp@five=\dimexpr(\gre@dimen@staffheight %
+    + \gre@space@dimen@spacebeneathtext %
+    + \gre@space@dimen@spacelinestext)\relax%
+  \leavevmode\raise\gre@dimen@temp@five\hbox attr \gre@attrid@part=7 to 0pt{\unhbox\gre@box@nabc@voice@i\hss}%
+}%
+
+% Phase 2: Place voice 2 (below staff)
+\def\gre@nabc@place@voice@ii{%
+  \gre@dimen@temp@five=\dimexpr(\gre@space@dimen@spacebeneathtext
+    + \gre@space@dimen@spacelinestext)\relax
+  \leavevmode\raise\gre@dimen@temp@five\hbox attr \gre@attrid@part=8 to 0pt{\unhbox\gre@box@nabc@voice@ii\hss}%
+}%
+
+% Deferred macros for two-phase processing.
+% pre = Phase 1, emit = Phase 2.  Set by \GreSetNabcAboveLines / BelowLines,
+% called from \gre@newglyphcommon.
+\xdef\gre@nabc@pre@voice@i{}%
+\xdef\gre@nabc@pre@voice@ii{}%
+\xdef\gre@nabc@emit@voice@i{}%
+\xdef\gre@nabc@emit@voice@ii{}%
+
+% Arms the two-phase NABC machinery for voice 1 (above staff).
 \def\GreSetNabcAboveLines#1{%
-  \gdef\gre@currentnabcvoice@i{%
-    \gre@typesettextabovelines{#1}{1}%
-    \gdef\gre@currentnabcvoice@i{}%
+  \gdef\gre@nabc@pre@voice@i{%
+    \gre@nabc@prepare{#1}\gre@box@nabc@voice@i%
+    \gdef\gre@nabc@pre@voice@i{}%
+  }%
+  \gdef\gre@nabc@emit@voice@i{%
+    \gre@nabc@place@voice@i%
+    \gdef\gre@nabc@emit@voice@i{}%
   }%
 }%
 
-\def\gre@typesettextbelowlines#1{%
-  \gre@trace{gre@typesettextbelowlines{#1}}%
-  \gre@dimen@temp@five=\dimexpr(\gre@space@dimen@spacebeneathtext
-    + \gre@space@dimen@spacelinestext)\relax
-  \leavevmode\raise\gre@dimen@temp@five\hbox attr \gre@attrid@part=8 to 0pt{#1\hss}%
-  \gre@trace@end%
+% Arms the two-phase NABC machinery for voice 2 (below staff).
+\def\GreSetNabcBelowLines#1{%
+  \gdef\gre@nabc@pre@voice@ii{%
+    \gre@nabc@prepare{#1}\gre@box@nabc@voice@ii%
+    \gdef\gre@nabc@pre@voice@ii{}%
+  }%
+  \gdef\gre@nabc@emit@voice@ii{%
+    \gre@nabc@place@voice@ii%
+    \gdef\gre@nabc@emit@voice@ii{}%
+  }%
 }%
 
-\def\GreSetNabcBelowLines#1{%
-  \gdef\gre@currentnabcvoice@ii{%
-    \gre@typesettextbelowlines{#1}%
-    \gdef\gre@currentnabcvoice@ii{}%
+% Deferred variant of \GreSetNabcAboveLines for voice 1: skips alterations
+% and anchors the neume to the first real square note.
+\def\GreSetNabcAboveLinesDeferred#1{%
+  \global\gre@nabc@voice@i@readyfalse%
+  \global\gre@nabc@voice@i@altskippedfalse%
+  \gdef\gre@nabc@pre@voice@i{%
+    \ifgre@nabc@in@alteration%
+      \global\gre@nabc@voice@i@altskippedtrue%
+    \else%
+      \ifgre@nabc@voice@i@altskipped%
+        \gre@nabc@suppress@leftoverflowtrue%
+      \fi%
+      \gre@nabc@prepare{#1}\gre@box@nabc@voice@i%
+      \gre@nabc@suppress@leftoverflowfalse%
+      \global\gre@nabc@voice@i@altskippedfalse%
+      \global\gre@nabc@voice@i@readytrue%
+      \gdef\gre@nabc@pre@voice@i{}%
+    \fi%
+  }%
+  \gdef\gre@nabc@emit@voice@i{%
+    \ifgre@nabc@voice@i@ready%
+      \gre@nabc@place@voice@i%
+      \global\gre@nabc@voice@i@readyfalse%
+      \gdef\gre@nabc@emit@voice@i{}%
+    \fi%
+    % if not ready: do nothing and do not self-destruct
+  }%
+}%
+
+% Deferred variant of \GreSetNabcBelowLines for voice 2: skips alterations
+% and anchors the neume to the first real square note.
+\def\GreSetNabcBelowLinesDeferred#1{%
+  \global\gre@nabc@voice@ii@readyfalse%
+  \global\gre@nabc@voice@ii@altskippedfalse%
+  \gdef\gre@nabc@pre@voice@ii{%
+    \ifgre@nabc@in@alteration%
+      \global\gre@nabc@voice@ii@altskippedtrue%
+    \else%
+      \ifgre@nabc@voice@ii@altskipped%
+        \gre@nabc@suppress@leftoverflowtrue%
+      \fi%
+      \gre@nabc@prepare{#1}\gre@box@nabc@voice@ii%
+      \gre@nabc@suppress@leftoverflowfalse%
+      \global\gre@nabc@voice@ii@altskippedfalse%
+      \global\gre@nabc@voice@ii@readytrue%
+      \gdef\gre@nabc@pre@voice@ii{}%
+    \fi%
+  }%
+  \gdef\gre@nabc@emit@voice@ii{%
+    \ifgre@nabc@voice@ii@ready%
+      \gre@nabc@place@voice@ii%
+      \global\gre@nabc@voice@ii@readyfalse%
+      \gdef\gre@nabc@emit@voice@ii{}%
+    \fi%
+    % if not ready: do nothing and do not self-destruct
   }%
 }%
 
@@ -735,16 +893,72 @@
 %% first a macro to prevent the typesetting of the lines (useful for some people)
 \newif\ifgre@showlines%
 \gre@showlinestrue
+\newcount\gre@lines@phantomwrapper%
+\gre@lines@phantomwrapper=0\relax%
+
+%% Helper macros for zeroing/restoring staff dimensions.
+%% The @saved values are maintained by the calculate functions, so toggling
+%% the flag and recalculating is sufficient; no manual save/restore needed.
+\def\gre@staffdimensions@recalculate{%
+  \gre@calculate@stafflineheight
+  \gre@calculate@interstafflinespace
+  \gre@calculate@staffheight
+  \gre@calculate@constantglyphraise
+}%
+\def\gre@staffdimensions@unzero{%
+  \ifgre@staffdimensions@zeroed
+    \global\gre@staffdimensions@zeroedfalse
+    \gre@staffdimensions@recalculate
+  \fi
+}%
+\def\gre@staffdimensions@dozero{%
+  \ifgre@staffdimensions@zeroed\else
+    \global\gre@staffdimensions@zeroedtrue
+    \gre@staffdimensions@recalculate
+  \fi
+}%
+
+\newif\ifgre@staffdimensions@occupied%
+% Marks the staff as occupied if one element reserves vertical space.
+% #1 is its \ifgre@showX conditional (passed as a token, so that TeX's
+% conditional skipping still recognizes it) and #2 its phantom wrapper count.
+% Only visible (wrapper 0 with the flag set) and phantom (wrapper 1) reserve
+% space; invisible (wrapper 0, flag clear) and hphantom (wrapper 2) do not.
+\def\gre@staffdimensions@checkoccupied#1#2{%
+  \ifcase#2\relax
+    #1\gre@staffdimensions@occupiedtrue\fi
+  \or
+    \gre@staffdimensions@occupiedtrue
+  \fi
+}%
+
+% Re-evaluate whether the staff dimensions should be zeroed, from the current
+% combined visibility of staff lines, notes, and the clef.  Zeroing collapses
+% the shared pitch-grid origin (\gre@dimen@constantglyphraise), so it is only
+% correct when none of the three occupies vertical space; otherwise whatever
+% still sits on the pitch grid would be positioned against a collapsed
+% coordinate system.  Called from \gresetlines (below), \gresetnotes
+% (gregoriotex-syllable.tex) and \gresetclef (gregoriotex-signs.tex), so the
+% outcome never depends on the order in which the three are set.
+\def\gre@staffdimensions@reevaluate{%
+  \gre@staffdimensions@occupiedfalse
+  \gre@staffdimensions@checkoccupied{\ifgre@showlines}{\gre@lines@phantomwrapper}%
+  \gre@staffdimensions@checkoccupied{\ifgre@shownotes}{\gre@notes@phantomwrapper}%
+  \gre@staffdimensions@checkoccupied{\ifgre@showclef}{\gre@clef@phantomwrapper}%
+  \ifgre@staffdimensions@occupied
+    \gre@staffdimensions@unzero
+  \else
+    \gre@staffdimensions@dozero
+  \fi
+}%
 
 \def\gresetlines#1{%
-  \IfStrEqCase{#1}{%
-    {visible}%
-      {\gre@showlinestrue}%
-    {invisible}%
-      {\gre@showlinesfalse}%
-    }[% all other cases
-      \gre@error{Unrecognized option "#1" for \protect\gresetlines\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibility{#1}%
+    {\gre@showlinestrue}%
+    {\gre@showlinesfalse}%
+    {\gre@lines@phantomwrapper}%
+    {\protect\gresetlines}%
+  \gre@staffdimensions@reevaluate
 }
 
 %% box containing the stafflines for other lines than the first
@@ -756,7 +970,7 @@
   \setbox\gre@box@lines=\hbox to 0pt{%
     \vbox attr \gre@attrid@part=2 {% width will be adjusted in Lua
       \gre@style@normalstafflines%
-      \vskip\gre@space@skip@spaceabovelines\relax%
+      \vskip\gre@space@dimen@spaceabovelines\relax%
       \gre@count@temp@one=0\relax
       \loop
         \ifgre@showlines %
@@ -880,14 +1094,15 @@
 
 \newif\ifgre@showtranslation%
 \gre@showtranslationtrue%
+\newcount\gre@translation@phantomwrapper%
+\gre@translation@phantomwrapper=0\relax%
 
 \def\gresettranslation#1{%
-  \IfStrEqCase{#1}{%
-    {visible}{\gre@showtranslationtrue}%
-    {invisible}{\gre@showtranslationfalse}%
-    }[% all other cases
-      \gre@error{Unknown option, "#1" for \protect\gresettranslation\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibilitywithphantom{#1}%
+    {\gre@showtranslationtrue}%
+    {\gre@showtranslationfalse}%
+    {\gre@translation@phantomwrapper}%
+    {\protect\gresettranslation}%
 }%
 
 \def\GreWriteTranslation#1{%
@@ -896,10 +1111,10 @@
       \setbox\gre@box@temp@width=\hbox{#1}%
       \gre@dimen@temp@five=\dimexpr((\wd\gre@box@syllabletext - \wd\gre@box@temp@width) / 2)\relax%
       \kern\gre@dimen@temp@five %
-      \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\vbox to 0pt{\vss\hbox to 0pt{\gre@style@translation#1\endgre@style@translation\hss}}}%
+      \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\vbox to 0pt{\vss\hbox to 0pt{\gre@applyphantomwrapper{\gre@translation@phantomwrapper}{\gre@style@translation#1\endgre@style@translation}\hss}}}%
       \kern-\gre@dimen@temp@five %
     \else %
-      \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\vbox to 0pt{\vss\hbox to 0pt{\gre@style@translation#1\endgre@style@translation\hss}}}%
+      \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\vbox to 0pt{\vss\hbox to 0pt{\gre@applyphantomwrapper{\gre@translation@phantomwrapper}{\gre@style@translation#1\endgre@style@translation}\hss}}}%
     \fi %
   \fi%
 }%
@@ -910,8 +1125,8 @@
       \GreBeginNLBArea{0}{1}%
     \fi %
     \gre@attr@center=1\relax %
-    \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\kern 0pt\vbox to 0pt{\vss\hbox to 0pt{\gre@style@translation#1\endgre@style@translation\hss}}\kern 0pt}%
-    \unsetluatexattribute{\gre@attr@center}%
+    \raise\gre@space@dimen@spacebeneathtext\hbox attr \gre@attrid@part=5 to 0pt{\kern 0pt\vbox to 0pt{\vss\hbox to 0pt{\gre@applyphantomwrapper{\gre@translation@phantomwrapper}{\gre@style@translation#1\endgre@style@translation}\hss}}\kern 0pt}%
+    \unsetattribute{\gre@attr@center}%
     \relax %
   \fi%
 }%
@@ -933,7 +1148,7 @@
   \fi %
   \gre@attr@center=2\relax %
   \raise\gre@space@dimen@spacebeneathtext\hbox to 0pt{}%
-  \unsetluatexattribute{\gre@attr@center}%
+  \unsetattribute{\gre@attr@center}%
   \relax %
   \gre@trace@end%
 }%
@@ -986,8 +1201,6 @@
     ]%
 }%
 \gresetnoteadditionalspacelinestext{automatic}%default setting
-
-% gre@attr@dash (see its definition in gregorio-syllable) is 0 when we are in a score, and unset when we are not
 
 \newif\ifgre@beginningofscore%
 
@@ -1083,24 +1296,19 @@
 
 %macro called at the beginning of a score
 % #1 is the gabc score id
-% #2 is the high height (DEPRECATED)
-% #3 is the low height (DEPRECATED)
-% #4 is 1 if there is a translation somewhere (DEPRECATED)
-% #5 is if 1 if we have space above the staff (DEPRECATED)
-% #6 is the point-and-click filename
-% #7 is the number of staff lines
-% #8 is to set the initial clef position
-\def\GreBeginScore#1#2#3#4#5#6#7#8{%
+% #2 is the point-and-click filename
+% #3 is the number of staff lines
+\def\GreBeginScore#1#2#3{%
   % scores must be new paragraphs!
   \ifhmode\par\fi %
   \gre@beginningofscoretrue%
   \global\gre@dimen@morawidth=0pt\relax %
   \GreResetEolCustos%
   \gre@resetledgerlineheuristics%
-  \global\setluatexattribute\gre@attr@syllable@id{0}%
-  \global\setluatexattribute\gre@attr@alteration@id{0}%
-  \xdef\gre@gabcname{#6}%
-  \gre@setstafflines{#7}%
+  \global\setattribute\gre@attr@syllable@id{0}%
+  \global\setattribute\gre@attr@alteration@id{0}%
+  \xdef\gre@gabcname{#2}%
+  \gre@setstafflines{#3}%
   \ifnum\gre@count@lastline=0\relax
     \xdef\gre@saved@parfillskip{\the\parfillskip}%
     \parfillskip=0pt plus 0pt minus 0pt\relax%
@@ -1110,40 +1318,36 @@
   \fi %
   \gre@computespaces%
   \gre@cancelpenalties %
-  \gre@attr@dash=0\relax %
   \gre@generatelines %
   \noindent%
   \gre@calculate@additionalspaces
-  #8%
   \directlua{gregoriotex.at_score_beginning([[#1]])}%
   %TODO do something like LaTeX's AtBeginDocument
   \ifdefined\optgabcAtScoreBeginning %
     \optgabcAtScoreBeginning %
   \fi %
-  \global\gre@lastoflinecount=2\relax %
   \global\gre@endofscorefalse %
   \relax%
 }%
 
 %macro called at the end of a score
 \def\GreEndScore{%
-  \global\gre@lastoflinecount=0\relax %
   \gre@useautoeolcustos%
   \GreEndEUOUAE{}%
   \ifnum\gre@nlbstate=0\else %
     \GreEndNLBArea{2}{0}%
   \fi %
-  \gre@localleftbox{}%
+  \localleftbox{}%
   \ifgre@keeprightbox\else %
-    \gre@localrightbox{}%
+    \localrightbox{}%
   \fi %
   \par %
   \ifgre@keeprightbox%
     \global\gre@keeprightboxfalse%
   \fi%
   % with some versions of LuaTeX, the \localrightbox and \localleftbox must be set empty in an environment with the good attributes set
-  \gre@localleftbox{}%
-  \gre@localrightbox{}%
+  \localleftbox{}%
+  \localrightbox{}%
   \gre@restorepenalties %
   \gre@dimen@temp@one=0pt\relax%
   \gre@dimen@temp@two=0pt\relax%
@@ -1157,9 +1361,7 @@
   \setbox\gre@box@annotation=\box\voidb@x%
   \setbox\gre@box@commentary=\box\voidb@x%
   \directlua{gregoriotex.at_score_end()}%
-  \unsetluatexattribute{\gre@attr@glyph@top}%
-  \unsetluatexattribute{\gre@attr@glyph@bottom}%
-  \unsetluatexattribute{\gre@attr@dash}%
+  \gre@unset@glyph@heights
   \xdef\gre@bolshiftcleftypelocal{\gre@bolshiftcleftypeglobal}%
   \ifnum\gre@count@lastline=0\relax
     \parfillskip=\gre@saved@parfillskip\relax%
@@ -1167,48 +1369,8 @@
   \relax%
 }%
 
-% macro called at the end of a bar (old bar spacing algorithm only).
-\def\gre@endafterbar#1{%
-  \gre@trace{gre@endafterbar{#1}}%
-  \gre@penalty{\the\gre@space@count@endafterbarpenalty }\relax %
-  \ifnum#1=1\relax %
-    \gre@debugmsg{ifdim}{ enddifference > 0pt}%
-    \ifdim\gre@dimen@enddifference > 0 pt\relax%
-      \gre@debugmsg{ifdim}{ nextbegindifference > 0pt}%
-      \ifdim\gre@skip@nextbegindifference > 0 pt\relax%
-        \gre@skip@temp@four = \gre@space@skip@notebarspace\relax%
-        \gre@hskip\gre@skip@temp@four %
-      \else % (next begin difference >0pt)
-        \gre@skip@temp@four = \gre@space@skip@textbartextspace\relax%
-        \gre@hskip\gre@skip@temp@four %
-      \fi %
-    \else%(enddifference < 0pt)
-      \gre@debugmsg{ifdim}{ nextbegindifference < 0pt}%
-      \ifdim\gre@skip@nextbegindifference < 0 pt\relax%
-        \gre@skip@temp@four = \gre@space@skip@textbartextspace\relax%
-        \gre@hskip\gre@skip@temp@four %
-      \else %(next begin difference < 0 pt)
-        \gre@skip@temp@four = \gre@space@skip@interwordspacetext\relax%
-        \gre@hskip\gre@skip@temp@four %
-      \fi %
-    \fi %
-  \fi %
-  %\gre@penalty{\the\gre@space@count@endafterbarpenalty }\relax
-  %\global\gre@dimen@enddifference=0pt
-  \relax %
-  \gre@trace@end%
-}%
-
-\newcount\gre@lastoflinecount%
-
-% called at syllable level. Indicates that the syllable is the last of the line (or score)
-% 0 if nothing
-% 1 if the syllable is the last of the line
-% 2 after it has finished the syllable, so when it is two it means that the syllable is the first of a line
+% DEPRECATED
 \def\GreLastOfLine{%
-  \global\gre@lastoflinecount=1\relax%
-  \gre@debugmsg{eolshift}{set lastoflinecount to 1}%
-  \relax%
 }%
 
 % Flag to mark the last syllable of the score
@@ -1261,7 +1423,7 @@
 \newif\ifgre@blockeolcustos%
 \def\GreSuppressEolCustos{%
   \gre@blockeolcustostrue%
-  \gre@localrightbox{}%
+  \localrightbox{}%
 }%
 \def\gre@useautoeolcustos{%
   \gre@trace{gre@useautoeolcustos}%
@@ -1633,6 +1795,43 @@
   \relax %
 }%
 
+\def\greundertie{%
+  \kern-0.25em%
+  \raisebox{-1ex}{\resizebox{0.7em}{!}{$\smile$}}%
+  \kern-0.25em%
+  \relax %
+}%
+
+\def\greovertie{%
+  \kern-0.25em%
+  \raisebox{1ex}{\resizebox{0.7em}{!}{$\frown$}}%
+  \kern-0.25em%
+  \relax %
+}%
+
+\def\gredoubletie{%
+  \kern-0.25em%
+  \raisebox{-1ex}{\resizebox{0.7em}{!}{$\smile$}}%
+  \kern-0.7em%
+  \raisebox{1ex}{\resizebox{0.7em}{!}{$\frown$}}%
+  \kern-0.25em%
+  \relax %
+}%
+
+% Command to set the lyric tie character (~) to one of the tie macros
+% Default: \greundertie
+\let\GreLyricTie\greundertie%
+
+\def\gresetlyrictie#1{%
+  \IfStrEqCase{#1}{%
+    {undertie}{\let\GreLyricTie\greundertie}%
+    {overtie}{\let\GreLyricTie\greovertie}%
+    {doubletie}{\let\GreLyricTie\gredoubletie}%
+  }[% all other cases
+    \gre@error{Unrecognized option "#1" for \protect\gresetlyrictie\MessageBreak Possible options are: 'undertie', 'overtie', 'doubletie'}%
+  ]%
+}%
+
 
 \def\gresetgregoriofont{\@ifnextchar[{\gre@setgregoriofont}{\gre@setgregoriofont[]}}%
 \def\gresetgregoriofontscaled{\@ifnextchar[{\gre@setgregoriofontscaled}{\gre@setgregoriofontscaled[]}}%
@@ -1874,7 +2073,7 @@
 % Macros for compiling short snippets of GABC directly expressed in TeX
 
 \long\def\gabcsnippet#1{%
-  \directlua{gregoriotex.direct_gabc("\luatexluaescapestring{\unexpanded\expandafter{#1}}", nil, \gre@allowdeprecated@asboolean)}%
+  \directlua{gregoriotex.direct_gabc("\luaescapestring{\unexpanded\expandafter{#1}}", nil, \gre@allowdeprecated@asboolean)}%
 }%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%

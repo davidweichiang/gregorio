@@ -1,6 +1,6 @@
 %GregorioTeX file.
 %
-% Copyright (C) 2007-2025 The Gregorio Project (see CONTRIBUTORS.md)
+% Copyright (C) 2007-2026 The Gregorio Project (see CONTRIBUTORS.md)
 %
 % This file is part of Gregorio.
 %
@@ -19,7 +19,7 @@
 
 % this file contains definitions of the glyphs and the syllables
 
-\gre@declarefileversion{gregoriotex-syllable.tex}{6.1.0}% GREGORIO_VERSION
+\gre@declarefileversion{gregoriotex-syllable.tex}{6.2.0}% GREGORIO_VERSION
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% macros for the typesetting of the different glyphs
@@ -31,10 +31,6 @@
 % if previous syllable ends with a punctum mora
 \newif\ifgre@lastendswithmora %
 \gre@lastendswithmorafalse %
-
-% if this syllable ends with a punctum mora
-\newif\ifgre@thisendswithmora %
-\gre@thisendswithmorafalse %
 
 % a macro called each time we start something looking like a glyph, but not mandatorily called through the \GreGlyph macro, for example bars, flats, etc.
 
@@ -90,14 +86,26 @@
 
 \def\gre@newglyphcommon{%
   \gre@trace{gre@newglyphcommon}%
-  % first there is something we must do: setting \gre@lastoflinecount to 0 if its value is 2. The reason of this is that in ab(abzcd), we cannot let \grelastoflinecount set to 2 after the end of line... the only way I found to achieve it is to reset \grelastoflinecount to 0 after each glyph or bar.
-  \ifnum\gre@lastoflinecount=2\relax %
-    \global\gre@lastoflinecount=0\relax %
-  \fi %
   \global\gre@skip@bar@lastskip=0pt\relax %
   \gre@currenttextabovelines %
-  \gre@currentnabcvoice@i
-  \gre@currentnabcvoice@ii
+  % NABC two-phase processing: first pre-evaluate all voices and emit
+  % note-level kerns, then place all voice hboxes.  This ensures each
+  % voice's hbox is at position P + total_kern so that neumes align
+  % correctly with the GABC note regardless of the other voice's overflow.
+  \gre@nabc@pre@voice@i
+  \gre@nabc@pre@voice@ii
+  % Ensure nabcleftoverflow holds the max for text alignment adjustment.
+  \ifdim\gre@dimen@nabckernemitted>\gre@dimen@nabcleftoverflow\relax%
+    \global\gre@dimen@nabcleftoverflow=\gre@dimen@nabckernemitted\relax%
+  \fi%
+  \gre@nabc@emit@voice@i
+  \gre@nabc@emit@voice@ii
+  % Reset NABC overflow accumulators after all voices have been processed.
+  % During boxing, keep values so the adjustment code can read them.
+  \ifgre@boxing\else%
+    \global\gre@dimen@nabcleftoverflow=0pt\relax%
+    \global\gre@dimen@nabckernemitted=0pt\relax%
+  \fi%
   \ifcase\gre@count@lastglyphiscavum\or %
     \global\gre@count@lastglyphiscavum=2\relax %
   \or %
@@ -116,21 +124,25 @@
 
 \def\gre@endofglyphcommon{%
   \gre@trace{gre@endofglyphcommon}%
-  \global\unsetluatexattribute{\gre@attr@glyph@top}%
-  \global\unsetluatexattribute{\gre@attr@glyph@bottom}%
+  \gre@unset@glyph@heights
   \ifgre@endofscore %
-    \gre@localleftbox{}%
-    \gre@localrightbox{}%
+    \localleftbox{}%
+    \localrightbox{}%
   \fi %
   \gre@trace@end%
-}
+}%
 
 % passes the glyph height limits:
 % #1: the high height
 % #2: the low height
 \def\GreGlyphHeights#1#2{%
-  \global\setluatexattribute\gre@attr@glyph@top{#1}%
-  \global\setluatexattribute\gre@attr@glyph@bottom{#2}%
+  \global\setattribute\gre@attr@glyph@top{#1}%
+  \global\setattribute\gre@attr@glyph@bottom{#2}%
+}%
+
+\def\gre@unset@glyph@heights{%
+  \global\unsetattribute{\gre@attr@glyph@top}%
+  \global\unsetattribute{\gre@attr@glyph@bottom}%
 }%
 
 % Flag that tells us if the current glyph is the first glyph or not.
@@ -155,22 +167,34 @@
 % #6 are the signs to typeset after the glyph (almost all signs)
 % #7 is the line:char:column for a textedit link
 \def\GreGlyph#1#2#3#4#5#6#7{%
-  \gre@newglyphcommon %
-  % Create box containing the new glyph.
+  % Create box containing the new glyph, and record its width, before
+  % \gre@newglyphcommon so that \gre@dimen@lastglyphwidth (used to
+  % center/right-align any pending above-lines text against this glyph) is
+  % correct when \gre@currenttextabovelines fires from within it.
   \setbox\gre@box@temp@width=\hbox{\gre@pointandclick{\gre@font@music #1}{#7}}%
   \global\gre@dimen@lastglyphwidth=\wd\gre@box@temp@width %
+  \gre@newglyphcommon %
   % the three next lines are a trick to get the additional lines below the glyphs
   \gre@skip@temp@one = \gre@dimen@lastglyphwidth\relax%
   \kern\gre@skip@temp@one %
   % #5 contains things like ledger lines, but also calls to \GreGlyphHeights
-  #5\relax %
+  \ifgre@notes@invisrender
+    \phantom{#5}\relax %
+  \else
+    #5\relax %
+  \fi
   \kern-\gre@skip@temp@one %
   \gre@calculate@glyphraisevalue{#2}{0}{}%
   \raise\gre@dimen@glyphraisevalue%
   % Since \gre@box@temp@width was created before the calls
   % to \GreGlyphHeights, we need to rebox it to
   % set \gre@attr@glyph@top and \gre@attr@glyph@bottom correctly.
-  \hbox{\unhcopy\gre@box@temp@width}%
+  \ifgre@notes@invisrender
+    \hbox{\phantom{\unhcopy\gre@box@temp@width}}%
+  \else
+    \hbox{\unhcopy\gre@box@temp@width}%
+  \fi
+  \gre@unset@glyph@heights
   \ifgre@endofscore\else\ifgre@boxing\else %
     #3%
   \fi\fi %
@@ -178,7 +202,11 @@
     \gre@calculate@notesaligncenter{#4}%
     \global\gre@firstglyphfalse%
   \fi%
-  #6\relax %
+  \ifgre@notes@invisrender
+    \phantom{#6}\relax %
+  \else
+    #6\relax %
+  \fi
   \gre@endofglyphcommon %
   \relax%
 }%
@@ -188,9 +216,8 @@
 % the first 10 (0-9) possible values are the same as in glyph
 % see the cases below
 % there is a tricky here : if notesaligncenter is not 0, it means that there is a flat before, so we simply add notes aligncenter
-% #2 is 0 if we are in the context of current syllable, 1 if we are in the context of next syllable
-\def\gre@calculate@simplenotesaligncenter#1#2{%
-  \gre@trace{gre@calculate@simplenotesaligncenter{#1}{#2}}%
+\def\gre@calculate@simplenotesaligncenter#1{%
+  \gre@trace{gre@calculate@simplenotesaligncenter{#1}}%
   \ifcase#1% 0: punctum
     % one-note glyph or more than two notes glyph except porrectus : here
     % we must put the aligncenter in the middle of the first note
@@ -198,7 +225,7 @@
   \or% 1: flexus
     % two notes glyph (podatus is considered as a one-note glyph) : here
     % we put the aligncenter in the middle of the glyph
-    \gre@handleclivisspecialalignment{\gre@font@music\GreCPPesQuadratumLongqueueThreeNothing}{\gre@font@music\GreCPPunctum}{#2}%
+    \gre@handleclivisspecialalignment{\gre@font@music\GreCPPesQuadratumLongqueueThreeNothing}{\gre@font@music\GreCPPunctum}%
   \or% 2: porrectus
     % we consider it to have the same alignment as punctum
     \global\setbox\gre@box@temp@width=\hbox{\gre@font@music\GreCPPunctum}%
@@ -214,9 +241,9 @@
   \or% 7: stropha
     \global\setbox\gre@box@temp@width=\hbox{\gre@font@music\GreCPStropha}%
   \or% 8: flexus with ambitus of one
-    \gre@handleclivisspecialalignment{\gre@font@music\GreCPPesQuadratumLongqueueOneNothing}{\gre@font@music\GreCPPunctum}{#2}%
+    \gre@handleclivisspecialalignment{\gre@font@music\GreCPPesQuadratumLongqueueOneNothing}{\gre@font@music\GreCPPunctum}%
   \or% 9: flexus deminutus
-    \gre@handleclivisspecialalignment{\gre@font@music\GreCPFlexusTwoDeminutus}{\gre@font@music\GreCPPunctum}{#2}%
+    \gre@handleclivisspecialalignment{\gre@font@music\GreCPFlexusTwoDeminutus}{\gre@font@music\GreCPPunctum}%
   \or% 10: virgula
     \global\setbox\gre@box@temp@width=\hbox{\gre@font@music\gre@char@bar@virgula}%
   \or% 11: divisio minima
@@ -257,10 +284,8 @@
 %     if (\gre@dimen@textaligncenter) > \gre@space@dimen@clivisalignmentmin -> #2 else #1
 %   else:
 %     if wd(\gre@endsyllablepart) > \gre@space@dimen@clivisalignmentmin -> #2 else #1
-%
-% #3 is the same as #2 of previous function
-\def\gre@handleclivisspecialalignment#1#2#3{%
-  \gre@trace{gre@handleclivisspecialalignment{#1}{#2}{#3}}%
+\def\gre@handleclivisspecialalignment#1#2{%
+  \gre@trace{gre@handleclivisspecialalignment{#1}{#2}}%
   \ifcase\gre@clivisalignment%
     \global\setbox\gre@box@temp@width=\hbox{#1}%
   \or%
@@ -280,13 +305,9 @@
           \global\setbox\gre@box@temp@width=\hbox{#1}%
         \fi%
       \else% vowel or first-letter centering
-        \ifcase#3%
-          % *always* emit end syllable part for proper determination of
-          % clivis alignment
-          \gre@widthof{\gre@endsyllablepart}%
-        \else%
-          \gre@widthof{\gre@evaluatenextsyllable{\gre@nextendsyllablepart}}%
-        \fi%
+        % *always* emit end syllable part for proper determination of
+        % clivis alignment
+        \gre@widthof{\gre@endsyllablepart}%
         \gre@debugmsg{ifdim}{ temp@three > clivisalignmentmin}%
         \ifdim\gre@dimen@temp@three >\gre@space@dimen@clivisalignmentmin\relax%
           \global\setbox\gre@box@temp@width=\hbox{#2}%
@@ -303,37 +324,8 @@
 % warning: the behaviour of all this is quite difficult to understand: this function is called with simple arguments (between 0 and 20) by the glyph function. In this case we add the align center of the argument to notesaligncenter ; and notesaligncenter can be already set to something by flat and natural.
 \def\gre@calculate@notesaligncenter#1{%
   \gre@trace{gre@calculate@notesaligncenter{#1}}%
-  \gre@calculate@simplenotesaligncenter{#1}{0}%
+  \gre@calculate@simplenotesaligncenter{#1}%
   \global\advance\gre@dimen@notesaligncenter by \dimexpr(\wd\gre@box@temp@width / 2)\relax %
-  \relax %
-  \gre@trace@end%
-}%
-
-% this is the function that we call when we try to determine the next aligncenter of the notes.
-% #1 is the note type
-% #2 is the alteration type (see \gre@alteration)
-\def\gre@calculate@nextnotesaligncenter#1#2{%
-  \gre@trace{gre@calculate@nextnotesaligncenter{#1}{#2}}%
-  \gre@calculate@simplenotesaligncenter{#1}{1}%
-  \gre@dimen@temp@five=\dimexpr(\wd\gre@box@temp@width / 2)\relax %
-  \ifcase#2\relax% 0 - none
-  \or % 1 - flat
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@flat}%
-  \or % 2 - natural
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@natural}%
-  \or % 3 - sharp
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@sharp}%
-  \or % 4 - parenthesized flat
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@flatparen}%
-  \or % 5 - parenthesized natural
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@naturalparen}%
-  \or % 6 - parenthesized sharp
-    \setbox\gre@box@temp@width=\hbox{\gre@fontchar@sharpparen}%
-  \fi %
-  \ifnum#2>0\relax %
-    \advance\gre@dimen@temp@five by \dimexpr(\wd\gre@box@temp@width+\gre@space@dimen@alterationspace)\relax %
-  \fi %
-  \global\gre@dimen@notesaligncenter=\gre@dimen@temp@five %
   \relax %
   \gre@trace@end%
 }%
@@ -343,26 +335,168 @@
 
 \newif\ifgre@showlyrics%
 \gre@showlyricstrue%
+\newcount\gre@lyrics@phantomwrapper%
+\gre@lyrics@phantomwrapper=0\relax%
 
 \def\gresetlyrics#1{%
-  \IfStrEqCase{#1}{%
-    {visible}{\gre@showlyricstrue}%
-    {invisible}{\gre@showlyricsfalse}%
-    }[% all other cases
-      \gre@error{Unknown option, "#1" for \protect\gresetlyrics\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibility{#1}%
+    {\gre@showlyricstrue}%
+    {\gre@showlyricsfalse}%
+    {\gre@lyrics@phantomwrapper}%
+    {\protect\gresetlyrics}%
 }%
 
 \newif\ifgre@shownotes%
 \gre@shownotestrue%
+\newcount\gre@notes@phantomwrapper%
+\gre@notes@phantomwrapper=0\relax%
+\newif\ifgre@notes@invisrender%
+\gre@notes@invisrenderfalse%
+
+% Helpers to render NABC while suppressing note glyphs
+\def\gre@noopglyph#1#2#3#4#5#6#7{\gre@newglyphcommon\gre@endofglyphcommon}%
+\def\gre@noopglyphheights#1#2{}%
+
+% Suppress all bar glyph definitions so that bars produce no output.
+% Used inside \gre@notes@rendernabc and \gre@notes@rendernabc@tight.
+\def\gre@suppress@bars{%
+  \def\GreInDivisioMinimis##1##2##3{}%
+  \def\GreDivisioMinimis##1##2##3{}%
+  \def\GreInDivisioMinimisHigh##1##2##3{}%
+  \def\GreDivisioMinimisHigh##1##2##3{}%
+  \def\GreInDivisioMinima##1##2##3{}%
+  \def\GreDivisioMinima##1##2##3{}%
+  \def\GreInDivisioMinimaHigh##1##2##3{}%
+  \def\GreDivisioMinimaHigh##1##2##3{}%
+  \def\GreInDivisioMinimaParen##1##2##3{}%
+  \def\GreDivisioMinimaParen##1##2##3{}%
+  \def\GreInDivisioMinimaParenHigh##1##2##3{}%
+  \def\GreDivisioMinimaParenHigh##1##2##3{}%
+  \def\GreInDivisioMinor##1##2{}%
+  \def\GreDivisioMinor##1##2{}%
+  \def\GreInDivisioMaior##1##2{}%
+  \def\GreDivisioMaior##1##2{}%
+  \def\GreInDivisioFinalis##1##2{}%
+  \def\GreDivisioFinalis##1##2{}%
+  \def\GreBarBrace##1{}%
+  \def\GreBarVEpisema##1{}%
+}%
+
+\def\gre@notes@rendernabc#1{%
+  \begingroup
+    \let\GreGlyph\gre@noopglyph
+    \let\GreGlyphHeights\gre@noopglyphheights
+    \gre@suppress@bars
+    #1%
+  \endgroup
+}%
+
+% Tracks the maximum NABC width for the current syllable across all voices.
+% Used to detect when NABC extends past the total glyph width and extra
+% horizontal space is needed at the end of the syllable to prevent overlap
+% with the next NABC.
+\newdimen\gre@dimen@nabc@maxwidth
+\gre@dimen@nabc@maxwidth=0pt\relax
+
+% Stores the extra kern needed at the end of the syllable to accommodate
+% NABC overflow.  Computed during the pre-measurement pass in
+% \gre@syllablenotes and applied after the real notes typesetting in
+% \GreSyllable.
+\newdimen\gre@dimen@nabc@extrakern
+\gre@dimen@nabc@extrakern=0pt\relax
+
+% If NABC extends past the total syllable notes width, compute and save
+% the extra kern, then widen \gre@box@syllablenotes accordingly.
+% Called after \gre@box@syllablenotes has been filled.  The kern is
+% applied at syllable level (not per-glyph) to avoid splitting
+% multi-glyph neumes like ce/fgf or f!gwh/ih/hf/fe~.
+\def\gre@compute@nabc@extrakern{%
+  \ifdim\gre@dimen@nabc@maxwidth>\wd\gre@box@syllablenotes\relax
+    \global\gre@dimen@nabc@extrakern=\dimexpr(
+      \gre@dimen@nabc@maxwidth - \wd\gre@box@syllablenotes)\relax
+    \setbox\gre@box@syllablenotes=\hbox{%
+      \unhbox\gre@box@syllablenotes
+      \kern\gre@dimen@nabc@extrakern
+    }%
+  \fi
+}%
+
+% Flag to track whether NABC visibility requires horizontal spacing
+% preservation when notes are invisible.
+\newif\ifgre@nabc@needsspacing
+
+% Check if any NABC voice is visible, meaning horizontal spacing must be
+% preserved when notes are invisible to prevent NABC neume overlap.
+\def\gre@check@nabc@needsspacing{%
+  \gre@nabc@needsspacingfalse
+  \ifgre@nabcvoice@i@visible
+    \gre@nabc@needsspacingtrue
+  \else\ifgre@nabcvoice@ii@visible
+    \gre@nabc@needsspacingtrue
+  \fi\fi
+}%
+
+% Zero-width glyph handler that triggers NABC rendering and computes the
+% alignment center for the first glyph, but does not advance the cursor.
+% Used by \gre@notes@rendernabc@tight for NABC-only horizontal spacing.
+% #5 (\GreGlyphHeights plus ledger lines, see \GreGlyph) is still run, in a
+% zero-width phantom, so that overlap avoidance keeps seeing this glyph's
+% real pitch extrema.  The box is load-bearing: \GreGlyphHeights only sets
+% attributes, which are picked up by the next node created, so dropping the
+% box would leave the extrema unreported.
+\def\gre@nabconlyglyph#1#2#3#4#5#6#7{%
+  \gre@newglyphcommon
+  \ifgre@firstglyph
+    \gre@calculate@notesaligncenter{#4}%
+    \global\gre@firstglyphfalse
+  \fi
+  \hbox to 0pt{\phantom{#5}\hss}%
+  \gre@endofglyphcommon
+}%
+
+% Render NABC without preserving any note glyph or inter-element spacing.
+% The total horizontal width comes entirely from \gre@compute@nabc@extrakern,
+% which expands the syllable box to the NABC width.  This produces tighter
+% spacing than the hphantom path because inter-glyph and inter-element glue
+% is suppressed.  \GreGlyphHeights is deliberately left alive here so that
+% \gre@nabconlyglyph can still report pitch extrema for overlap avoidance.
+\def\gre@notes@rendernabc@tight#1{%
+  \begingroup
+    \let\GreGlyph\gre@nabconlyglyph
+    \gre@suppress@bars
+    \def\GreEndOfElement##1##2##3{}%
+    \def\GreEndOfGlyph##1{}%
+    #1%
+  \endgroup
+}%
 
 \def\gresetnotes#1{%
-  \IfStrEqCase{#1}{%
-    {visible}{\gre@shownotestrue}%
-    {invisible}{\gre@shownotesfalse}%
-    }[% all other cases
-      \gre@error{Unknown option, "#1" for \protect\gresetnotes\MessageBreak Possible options are: 'visible' and 'invisible'}%
-    ]%
+  \gre@processvisibility{#1}%
+    {\gre@shownotestrue}%
+    {\gre@shownotesfalse}%
+    {\gre@notes@phantomwrapper}%
+    {\protect\gresetnotes}%
+  \gre@staffdimensions@reevaluate
+}%
+
+% Notes-specific phantom wrapper that keeps NABC visible by using
+% invisible text rendering for notes and restoring normal rendering inside NABC.
+% #1 - phantom wrapper counter (1=phantom, 2=hphantom)
+% #2 - content to wrap
+\def\gre@applynotesphantom#1#2{%
+  \begingroup
+    \gre@notes@invisrendertrue%
+    \setbox0=\hbox{#2}%
+    \ifcase#1\relax
+      \box0%
+    \or
+      \box0%
+    \or
+      \ht0=0pt\relax \dp0=0pt\relax \box0%
+    \else
+      \box0%
+    \fi
+  \endgroup
 }%
 
 % Macro used to fill \gre@box@syllablenotes with everything contained in #1. This
@@ -375,31 +509,34 @@
   \global\gre@count@lastglyphiscavum=0\relax %
   \global\gre@firstglyphtrue%
   \global\gre@boxingtrue%
+  % Reset NABC tracking for this syllable.
+  \global\gre@dimen@nabc@maxwidth=0pt\relax %
+  \global\gre@dimen@nabc@extrakern=0pt\relax %
   \let\ifgre@saved@prenotes@lastendswithmora\ifgre@lastendswithmora%
-  \xdef\gre@saved@prenotes@lastoflinecount{\number\gre@lastoflinecount\relax }%
+  \edef\gre@saved@prenotes@bar@lastskip{\the\gre@skip@bar@lastskip}%
   \ifgre@shownotes%
     \setbox\gre@box@syllablenotes=\hbox{#1}%
+    \gre@compute@nabc@extrakern
   \else%
-    \setbox\gre@box@syllablenotes=\box\voidb@x%
+    \ifnum\gre@notes@phantomwrapper>0\relax
+      \setbox\gre@box@syllablenotes=\hbox{\gre@applynotesphantom{\gre@notes@phantomwrapper}{#1}}%
+    \else
+      \gre@check@nabc@needsspacing
+      \ifgre@nabc@needsspacing
+        \setbox\gre@box@syllablenotes=\hbox{\gre@notes@rendernabc@tight{#1}}%
+        \gre@compute@nabc@extrakern
+      \else
+        \setbox\gre@box@syllablenotes=\hbox{}%
+      \fi
+    \fi
   \fi%
   \gre@debugmsg{spacing}{Width of notes: \the\wd\gre@box@syllablenotes}%
   \global\gre@boxingfalse%
   \global\gre@firstglyphtrue%
-  % now gre@lastendswithmora is true if this syllable ends with a
-  % punctum mora, but we still want to keep gre@lastendswithmora if we
-  % are on a bar, so:
-  %   - we set gre@thisendswithmora to gre@lastendswithmora
-  %   - when syllables will be really typeset, they will set gre@lastendswithmora
-  %       again
-  \ifgre@lastendswithmora %
-    \gre@thisendswithmoratrue %
-  \else %
-    \gre@thisendswithmorafalse %
-  \fi %
+  % now gre@lastendswithmora is true if this syllable ends with a punctum mora
   \let\ifgre@lastendswithmora\ifgre@saved@prenotes@lastendswithmora%
-  \global\gre@lastoflinecount=\gre@saved@prenotes@lastoflinecount\relax %
+  \gre@skip@bar@lastskip=\gre@saved@prenotes@bar@lastskip
   \global\gre@count@lastglyphiscavum=0\relax %
-  \global\gre@skip@bar@lastskip=0pt\relax %
   \global\gre@endofscorefalse %
   \relax %
   \gre@trace@end%
@@ -417,9 +554,6 @@
 
 % box that will contain the text of the syllable
 \newbox\gre@box@syllabletext%
-
-% count that will be 0 if in the last text there was no dash (or if it is the beginning of a word, and 1 if there was
-%\newcount\previousdash
 
 % Flag to track if we are boxing the syllable notes or printing them
 \newif\ifgre@boxing%
@@ -482,41 +616,14 @@
 
 \let\gre@fixedtextformat\gre@textnormal %
 
-% The same but for the next syllable
-
+% The same but for the next syllable. DEPRECATED
 \def\GreSetFixedNextTextFormat#1{%
-  \ifcase#1\relax%
-    \global\let\gre@fixednexttextformat\gre@textnormal %
-  \or %
-    \global\let\gre@fixednexttextformat\GreItalic %
-  \or %
-    \global\let\gre@fixednexttextformat\GreBold %
-  \or %
-    \global\let\gre@fixednexttextformat\GreSmallCaps %
-  \or %
-    \global\let\gre@fixednexttextformat\GreTypewriter %
-  \or %
-    \global\let\gre@fixednexttextformat\GreUnderline %
-  \or %
-    \global\let\gre@fixednexttextformat\GreColored %
-  \fi %
 }%
-
-% a function to cancel the previous one
-\def\gre@unsetfixednexttextformat{%
-  \gre@trace{gre@unsetfixednexttextformat}%
-  \global\let\gre@fixednexttextformat\gre@textnormal %
-  \gre@trace@end%
-}%
-
-\let\gre@fixednexttextformat\gre@textnormal %
 
 \def\GreUnstyled#1{#1}%
 
 \newif\ifgre@forcedcentering%
 \gre@forcedcenteringfalse%
-\newif\ifgre@nextforcedcentering%
-\gre@nextforcedcenteringfalse%
 
 \def\GreGABCForceCenters{%
   \ifgre@gabcforcecenters%
@@ -526,12 +633,8 @@
   \fi%
 }%
 
+% DEPRECATED
 \def\GreGABCNextForceCenters{%
-  \ifgre@gabcforcecenters%
-    \gre@nextforcedcenteringtrue%
-  \else%
-    \gre@nextforcedcenteringfalse%
-  \fi%
 }%
 
 \newif\ifgre@gabcforcecenters%
@@ -579,27 +682,8 @@
   \gre@forcedcenteringfalse%
 }%
 
+% DEPRECATED
 \def\GreSetNextSyllable#1#2#3#4#5{%
-  \ifgre@nextforcedcentering%
-    \gdef\gre@nextfirstsyllablepart{#1}%
-    \gdef\gre@nextmiddlesyllablepart{#2}%
-    \gdef\gre@nextendsyllablepart{#3}%
-  \else%
-    \ifcase\gre@lyriccentering% 0 - syllable centering
-      \gdef\gre@nextfirstsyllablepart{}%
-      \gdef\gre@nextmiddlesyllablepart{#1#2#3}%
-      \gdef\gre@nextendsyllablepart{}%
-    \or % 1 - vowel centering
-      \gdef\gre@nextfirstsyllablepart{#1}%
-      \gdef\gre@nextmiddlesyllablepart{#2}%
-      \gdef\gre@nextendsyllablepart{#3}%
-    \or % 2 - first-letter centering
-      \gdef\gre@nextfirstsyllablepart{}%
-      \gdef\gre@nextmiddlesyllablepart{#4}%
-      \gdef\gre@nextendsyllablepart{#5}%
-    \fi %
-  \fi%
-  \gre@nextforcedcenteringfalse%
 }%
 
 %%%%%%%%%%%%%%%
@@ -661,24 +745,10 @@
     ]%
 }%
 
-\newif\ifgre@evaluatingnextsyllable%
-\gre@evaluatingnextsyllablefalse%
-\def\gre@evaluatenextsyllable#1{%
-  \gre@trace{gre@evaluatenextsyllable{#1}}%
-  \gre@evaluatingnextsyllabletrue%
-  #1%
-  \gre@evaluatingnextsyllablefalse%
-  \gre@trace@end%
-}%
-
 \newif\ifgre@showhyphenafterthissyllable%
 \def\GreForceHyphen{%
-  \ifgre@evaluatingnextsyllable%
-    -%
-  \else%
-    \global\gre@showhyphenafterthissyllabletrue%
-    \gre@debugmsg{hyphen}{Forcing hyphen in gabc}%
-  \fi%
+  \global\gre@showhyphenafterthissyllabletrue
+  \gre@debugmsg{hyphen}{Forcing hyphen in gabc}%
 }%
 \def\GreEmptyFirstSyllableHyphen{\ifgre@forceemptyfirstsyllablehyphen\GreForceHyphen\fi}%
 
@@ -718,101 +788,11 @@
     ]%
 }%
 
-% Performs #1 if the syllable should be rewitten, else #2
-\newif\ifgre@rewritethissyllable %
-\def\gre@if@rewritesyllable#1#2{%
-  \gre@trace{gre@if@rewritesyllable{#1}{#2}}%
-  \gre@rewritethissyllablefalse %
-  \ifgre@rewritesyllables\relax %
-    \gre@debugmsg{syllablerewriting}{1}%
-    \ifnum\gre@insidediscretionary=0\relax %
-      \gre@debugmsg{syllablerewriting}{2}%
-      \ifgre@showhyphenafterthissyllable\else %
-        \gre@debugmsg{syllablerewriting}{3}%
-        \ifgre@possibleluahyphenafterthissyllable\relax %
-          \gre@debugmsg{syllablerewriting}{4}%
-          \ifx\gre@syllable@next\GreSyllable %
-            \gre@debugmsg{syllablerewriting}{5}%
-            \ifcase\directlua{gregoriotex.is_last_syllable_on_line()}\else %
-              \gre@debugmsg{syllablerewriting}{6}%
-              \gre@rewritethissyllabletrue %
-            \fi %
-          \fi %
-        \fi %
-      \fi %
-    \fi %
-  \fi %
-  \gre@debugmsg{syllablerewriting}{X}%
-  \ifgre@rewritethissyllable %
-    #1%
-  \else %
-    #2%
-  \fi %
-  \gre@trace@end%
-}%
-
-\let\gre@saved@syllable@endsyllablepart\gre@nothing\relax %
-\let\gre@saved@syllable@fixedtextformat\gre@textnormal\relax %
-\let\gre@saved@syllable@pointandclick\gre@nothing\relax %
-\def\gre@push@endsyllable#1{%
-  \gre@trace{gre@push@endsyllable{#1}}%
-  \let\gre@saved@syllable@endsyllablepart\gre@nothing\relax %
-  \let\gre@saved@syllable@fixedtextformat\gre@textnormal\relax %
-  \let\gre@saved@syllable@pointandclick\gre@nothing\relax %
-  \gre@if@rewritesyllable{%
-    \let\gre@saved@syllable@endsyllablepart\gre@endsyllablepart\relax %
-    \let\gre@saved@syllable@fixedtextformat\gre@fixedtextformat\relax %
-    \xdef\gre@saved@syllable@pointandclick{#1}%
-  }{}%
-  \relax %
-  \gre@trace@end%
-}%
-
-\def\gre@emit@syllabletext#1{%
-  \gre@trace{gre@emit@syllabletext{#1}}%
-  \ifx\gre@saved@syllable@endsyllablepart\gre@nothing %
-    \gre@fixedtextformat{#1}%
-  \else %
-    \ifx\gre@saved@syllable@fixedtextformat\gre@fixedtextformat %
-      \gre@debugmsg{syllablerewriting}{merging format when prepending previous last syllable part}%
-      \gre@fixedtextformat{\gre@pointandclick{\gre@saved@syllable@endsyllablepart}{\gre@saved@syllable@pointandclick}#1}%
-    \else %
-      \gre@debugmsg{syllablerewriting}{prepending previous last syllable part}%
-      \gre@saved@syllable@fixedtextformat{\gre@pointandclick{\gre@saved@syllable@endsyllablepart}{\gre@saved@syllable@pointandclick}}%
-      \gre@fixedtextformat{#1}%
-    \fi %
-  \fi %
-  \relax %
-  \gre@trace@end%
-}%
-
-\def\gre@emit@endsyllablepart{%
-  \gre@trace{gre@emit@endsyllablepart}%
-  \gre@if@rewritesyllable{}{%
-    \gre@debugmsg{syllablerewriting}{not rewriting syllable}%
-    \gre@endsyllablepart %
-  }%
-  \relax %
-  \gre@trace@end%
-}%
-
-\def\gre@emit@endsyllablepartfornextsyllable{%
-  \gre@trace{gre@emit@endsyllablepartfornextsyllable}%
-  \gre@if@rewritesyllable{%
-    \gre@endsyllablepart %
-  }{}%
-  \relax %
-  \gre@trace@end%
-}%
-
 \newif\ifgre@textcleared%
 
 \def\GreClearSyllableText{%
   \gre@textclearedtrue%
 }%
-
-\def\gre@arg@oftwo@first#1#2{#1}%
-\def\gre@arg@oftwo@second#1#2{#2}%
 
 %% general macro : it will typeset the syllable : arguments are :
 % #1 : macro setting the letters of this syllable
@@ -830,27 +810,13 @@
 %% at the end we wall \greendofword or \gre@endofsyllable with #7, to reduce the space in case of a flat or natural
 \def\GreSyllable#1#2#3#4#5#6#7#8#9{%
   \gre@textclearedfalse%
-  \def\gre@syllable@args{{#1}{#2}{#3}{#4}{#5}{#6}{#7}{#8}{#9}}%
-  \futurelet\gre@syllable@next\gre@syllable@expand%
-}%
-\def\gre@syllable@expand{%
-  \gre@trace{gre@syllable@expand}%
-  \expandafter\gre@syllable@act\gre@syllable@args%
-  \gre@trace@end%
-}%
-\def\gre@syllable@act#1#2#3#4#5#6#7#8#9{%
-  \gre@trace{gre@syllable@act{#1}{#2}{#3}{#4}{#5}{#6}{#7}{#8}{#9}}%
   \gre@debugmsg{general}{}%
   \gre@debugmsg{general}{New syllable: \expandafter\unexpanded{#1}}%
   \gre@debugmsg{general}{}%
-  % This needs to be calculated early for syllable rewriting, the value
-  % will be refined later on
-  \ifcase#4 %
-     \global\gre@possibleluahyphenafterthissyllabletrue %
-   \else %
-     \global\gre@possibleluahyphenafterthissyllablefalse %
-   \fi %
   \global\advance\gre@attr@syllable@id by 1\relax %
+  \gre@fixedtextformat{%
+  \directlua{gregoriotex.save_syllable_info('note', #4)}%
+  }%
   \gre@showhyphenafterthissyllablefalse%
   \ifcase#4\ifgre@forcehyphen%
     \gre@debugmsg{hyphen}{Forcing hyphen}%
@@ -859,12 +825,19 @@
   #1%
   \gre@firstglyphtrue%
   \gre@dimen@bolextra = 0pt\relax%
-  \gre@calculate@textaligncenter{\gre@saved@syllable@endsyllablepart}{\gre@firstsyllablepart}{\gre@middlesyllablepart}{0}% we first get the width between the alignment point and the end of the syllable
+  \gre@calculate@textaligncenter{\gre@firstsyllablepart}{\gre@middlesyllablepart}% we first get the width between the alignment point and the end of the syllable
   % Before measuring the notes, save the alteration id. We will
   % restore it later, so that the measured notes and the actual notes
   % have the same alteration ids, if any.
   \edef\gre@saved@attr@alteration@id{\number\gre@attr@alteration@id\relax}%
   \gre@syllablenotes{#9}% we put the notes in a box, so that we have the width of it
+  % Adjust notesaligncenter for NABC left overflow in 'neume' alignment mode.
+  % The kern emitted before the glyph pushes it right; the text must follow.
+  \ifdim\gre@dimen@nabcleftoverflow>0pt\relax%
+    \global\advance\gre@dimen@notesaligncenter by \gre@dimen@nabcleftoverflow\relax%
+    \global\gre@dimen@nabcleftoverflow=0pt\relax%
+    \global\gre@dimen@nabckernemitted=0pt\relax%
+  \fi%
   % now we calculate the begin difference, that is to say \gre@dimen@notesaligncenter - \gre@dimen@textaligncenter
   \gre@dimen@begindifference=\dimexpr(\gre@dimen@notesaligncenter - \gre@dimen@textaligncenter)\relax %
   % Now, let's go for something I took years to figure out: we want to align
@@ -908,172 +881,109 @@
     \hbox to 0pt{}%
     \GreNoBreak %
   \fi %
-  % by default, gre@attr@dash will be 2
-  \gre@attr@dash=2\relax %
   #5%
-  % if the next glyph has an alteration, check if it is suppressed;
-  % if so, pretend there's no alteration
-  \def\gre@nextalignment{\gre@arg@oftwo@first#7}%
-  \def\gre@nextalteration{\gre@arg@oftwo@second#7}%
-  \ifnum\gre@nextalteration>0\relax
-    \gre@alteration@isvisible{1}{\gre@nextalteration}% if the notes contain an alteration, the id was incremented, so this checks the alteration after the notes
-    \ifgre@alteration@isvisible
-    \else
-      \def\gre@nextalteration{0}%
-    \fi
-  \fi
   % now we can restore the alteration id to typeset the notes for real
   \global\gre@attr@alteration@id=\gre@saved@attr@alteration@id\relax %
-  \gre@calculate@nextbegindifference{\gre@emit@endsyllablepartfornextsyllable}{\gre@evaluatenextsyllable{\gre@nextfirstsyllablepart}}{\gre@evaluatenextsyllable{\gre@nextmiddlesyllablepart}}{\gre@evaluatenextsyllable{\gre@nextendsyllablepart}}{\gre@nextalignment}{\gre@nextalteration}%
-  \gre@unsetfixednexttextformat %
+  \gre@attr@part=4
   \ifgre@showlyrics%
     \setbox\gre@box@syllabletext=\hbox{%
       \IfSubStr{\gre@debug}{,notespacing,}%
         % when debugging we add a zero-width line to mark the syllable bound
         {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
         {}% do nothing if not debugging
-      \gre@emit@syllabletext{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@emit@endsyllablepart}{#6}}%
+      \gre@fixedtextformat{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@endsyllablepart}{#6}}%
       \IfSubStr{\gre@debug}{,notespacing,}%
         % when debugging we add a zero-width line to mark the syllable bound
         {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
         {}% do nothing if not debugging
     }%
   \else%
-    \setbox\gre@box@syllabletext=\box\voidb@x%
+    \ifnum\gre@lyrics@phantomwrapper>0\relax
+      \setbox\gre@box@syllabletext=\hbox{\gre@applyphantomwrapper{\gre@lyrics@phantomwrapper}{\gre@fixedtextformat{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@endsyllablepart}{#6}}}}%
+    \else
+      \setbox\gre@box@syllabletext=\hbox{}%
+    \fi
   \fi%
-  \gre@calculate@enddifference{\wd\gre@box@syllablenotes}{\wd\gre@box@syllabletext}{\gre@dimen@textaligncenter}{\gre@dimen@notesaligncenter}{1}%
-  % gre@count@temp@one holds 1 if next is a bar, 2 if an alteration, else 0
-  \gre@count@temp@one=0%
-  \ifnum\gre@nextalteration=0\relax %
-    \ifnum\gre@nextalignment>9\relax %
-      \gre@count@temp@one=1\relax %
-    \fi %
-  \else %
-    \gre@count@temp@one=2\relax %
-  \fi %
-  \gre@debugmsg{spacing}{ gre@count@temp@one = \the\gre@count@temp@one}%
-  \gre@calculate@syllablefinalskip{#4}{\gre@count@temp@one}%
-  \ifcase#4 %
-    % we enter here if the end of word is 0, so we must determine if we need to type a dash here
-    \gre@skip@temp@one = \gre@skip@syllablefinalskip\relax%
-    \gre@debugmsg{ifdim}{ enddifference > 0pt}%
-    \ifdim\gre@dimen@enddifference >0pt\relax%
-      \advance\gre@skip@temp@one by \gre@dimen@enddifference\relax%
-    \fi %
-    \gre@debugmsg{ifdim}{ nextbegindifference > 0pt}%
-    \ifdim\gre@skip@nextbegindifference >0pt\relax%
-      \advance\gre@skip@temp@one by \gre@skip@nextbegindifference\relax%
-    \fi %
-    %
-    % then we compare it with \gre@space@dimen@maximumspacewithoutdash, if it is larger, we add a dash
-    %
-    \gre@debugmsg{ifdim}{ temp@skip@one > maximumspacewithoutdash}%
-    \ifdim\gre@skip@temp@one > \gre@space@dimen@maximumspacewithoutdash\relax%
-      \gre@debugmsg{hyphen}{spacing requires hyphen}%
-      \gre@showhyphenafterthissyllabletrue%
-    \fi %
-  \fi% ficase#4
-  \ifgre@showhyphenafterthissyllable\relax%
-    \global\gre@possibleluahyphenafterthissyllablefalse %
-    \gre@debugmsg{hyphen}{Showing the hyphen}%
-    % if it's the last syllable of line, the hyphen will be \GreHyph
-    \ifnum\gre@lastoflinecount=1\relax %
-      \ifgre@showlyrics%
-        \setbox\gre@box@syllabletext=\hbox{%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-          \gre@emit@syllabletext{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@emit@endsyllablepart#3{\GreHyph}\relax}{#6}}%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-        }%
-      \else%
-        \setbox\gre@box@syllabletext=\box\voidb@x%
-      \fi%
-    \else %
-      \ifgre@showlyrics%
-        \setbox\gre@box@syllabletext=\hbox{%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-          \gre@emit@syllabletext{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@emit@endsyllablepart#3{-}}{#6}}%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-        }%
-      \else%
-        \setbox\gre@box@syllabletext=\box\voidb@x%
-      \fi%
-    \fi %
-    % recomputing end difference and final skip with the final hyphen
-    \gre@calculate@nextbegindifference{\gre@emit@endsyllablepartfornextsyllable}{\gre@evaluatenextsyllable{\gre@nextfirstsyllablepart}}{\gre@evaluatenextsyllable{\gre@nextmiddlesyllablepart}}{\gre@evaluatenextsyllable{\gre@nextendsyllablepart}}{\gre@nextalignment}{\gre@nextalteration}%
-    \gre@calculate@enddifference{\wd\gre@box@syllablenotes}{\wd\gre@box@syllabletext}{\gre@dimen@textaligncenter}{\gre@dimen@notesaligncenter}{0}%
-    \gre@calculate@syllablefinalskip{#4}{\gre@count@temp@one}%
-  \else %
-    \ifcase#4 %
-      \global\gre@possibleluahyphenafterthissyllabletrue %
-      \gre@debugmsg{hyphen}{No hyphen}%
-      \gre@attr@dash=1\relax % in this particular case where it is not the end of a word and we haven't put a dash, we set potentital dash to 1
-      % we rebuild this box, in order it to have the attribute
-      \ifgre@showlyrics%
-        \setbox\gre@box@syllabletext=\hbox{%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-          \gre@emit@syllabletext{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@emit@endsyllablepart}{#6}}%
-          \IfSubStr{\gre@debug}{,notespacing,}%
-            % when debugging we add a zero-width line to mark the syllable bound
-            {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-            {}% do nothing if not debugging
-        }%
-      \else%
-        \setbox\gre@box@syllabletext=\box\voidb@x%
-      \fi%
-    \else %
-      \global\gre@possibleluahyphenafterthissyllablefalse %
-    \fi %
-  \fi%
+  \unsetattribute{\gre@attr@part}%
+  \gre@calculate@enddifference{\wd\gre@box@syllablenotes}{\wd\gre@box@syllabletext}{\gre@dimen@textaligncenter}{\gre@dimen@notesaligncenter}%
+  \ifcase#4
+    \global\gre@possibleluahyphenafterthissyllabletrue
+    \ifgre@showhyphenafterthissyllable
+      \directlua{gregoriotex.current_syllable().dash=5}% needs forced hyphen
+    \else
+      \directlua{gregoriotex.current_syllable().dash=1}% maybe needs hyphen
+    \fi
+  \else
+    \global\gre@possibleluahyphenafterthissyllablefalse
+    \ifgre@showhyphenafterthissyllable
+      \directlua{gregoriotex.current_syllable().dash=5}% needs forced hyphen
+    \else
+      \directlua{gregoriotex.current_syllable().dash=3}% end of word
+    \fi
+  \fi
   \ifgre@textcleared%
-    \gre@clearsyllable{note}%
+    % Insert a zero kern that will be adjusted in the Lua function syllable_clearing.
+    {\gre@attr@skip@type=5 \kern0pt}%
   \fi%
   % then we reuse temp, we assign to it the \gre@dimen@begindifference, but only if it is positive, else it is 0
   \gre@debugmsg{ifdim}{ begindifference > 0pt}%
+  {\gre@attr@skip@type=2
   \ifdim\gre@dimen@begindifference > 0 pt\relax%
     \gre@skip@temp@one = \gre@dimen@begindifference\relax%
     \kern\gre@skip@temp@one %
-  \fi%
+  \else
+    \kern0pt
+  \fi}%
   #8\relax %
   \raise\gre@space@dimen@spacebeneathtext
-  \hbox attr \gre@attrid@part=4 {\unhcopy\gre@box@syllabletext}%
+  \copy\gre@box@syllabletext
   \ifgre@mustdotranslationcenterend%
     % case of end of translation centering, we do it after the typesetting of the text
     \gre@dotranslationcenterend %
     \gre@mustdotranslationcenterendfalse%
   \fi %
-  \gre@skip@temp@one = -\wd\gre@box@syllabletext %
-  \kern\gre@skip@temp@one%
-  \gre@skip@temp@one = -\gre@dimen@begindifference\relax%
-  \kern\gre@skip@temp@one %
-  % here we need to unset \gre@attr@dash for the typesetting of notes
-  \gre@attr@dash=0\relax %
+  {\gre@attr@skip@type=3
+  \kern\dimexpr-\wd\gre@box@syllabletext-\gre@dimen@begindifference}%
   \GreNoBreak % no line breaks between text and notes
+  \gre@attr@part=10
+  % In case there are no notes, ensure that there is at least one
+  % box with the attribute.
+  \ifdim\wd\gre@box@syllablenotes=0pt
+    \hbox{}%
+  \fi
   \ifgre@shownotes%
     \IfSubStr{\gre@debug}{,notespacing,}%
       % when debugging we add a zero-width line to mark the syllable bound
       {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
       {}% do nothing if not debugging
-    #9% we do that instead of \unhbox\Syllablnotes, because it would not set the \localrightbox
+    #9% we do that instead of \unhbox\gre@syllablenotes, because it would not set the \localrightbox
+    % Apply per-syllable NABC kern computed in \gre@syllablenotes.
+    \ifdim\gre@dimen@nabc@extrakern>0pt\relax
+      \kern\gre@dimen@nabc@extrakern
+    \fi
     \IfSubStr{\gre@debug}{,notespacing,}%
       % when debugging we add a zero-width line to mark the syllable bound
       {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
       {}% do nothing if not debugging
+  \else%
+    \ifnum\gre@notes@phantomwrapper>0\relax
+      \gre@applynotesphantom{\gre@notes@phantomwrapper}{#9}%
+    \else
+      \gre@check@nabc@needsspacing
+      \ifgre@nabc@needsspacing
+        % NABC visible: render with tight (NABC-only) spacing
+        \gre@notes@rendernabc@tight{#9}%
+        % Apply per-syllable NABC kern (computed in \gre@syllablenotes)
+        \ifdim\gre@dimen@nabc@extrakern>0pt\relax
+          \kern\gre@dimen@nabc@extrakern
+        \fi
+      \else
+        % Notes disabled: render NABC without affecting spacing
+        \hbox to 0pt{\gre@notes@rendernabc{#9}\hss}%
+      \fi
+    \fi
   \fi%
+  \unsetattribute{\gre@attr@part}%
   \GreNoBreak % no line breaks between notes and end of syllable skips
   \gre@debugmsg{ifdim}{ enddifference < 0pt}%
   \ifdim\gre@dimen@enddifference <0pt\relax%
@@ -1081,15 +991,13 @@
     \kern -\gre@dimen@enddifference\relax%
     \GreNoBreak %
   \fi%
-  % we call end of syllable
-  \gre@syllable@end{\gre@nextalignment}{\gre@nextalteration}{\gre@evaluatenextsyllable{\gre@nextfirstsyllablepart\gre@nextmiddlesyllablepart\gre@nextendsyllablepart}}{#4}%
-  \gre@push@endsyllable{#6}\relax %
+  \gre@endofsyllable{#4}%
   \global\gre@dimen@notesaligncenter=0pt\relax% very important, see flat and natural
   \gre@unsetfixedtextformat %
   \ifgre@blockeolcustos\ifnum\gre@insidediscretionary=0\relax %
-     \gre@localrightbox{}%
+     \localrightbox{}%
   \fi\fi %
-  \relax %
+  \directlua{gregoriotex.save_post_syllable()}%
   \gre@trace@end%
 }%
 
@@ -1113,103 +1021,35 @@
 % #1 is the id of the euouae block (assigned by the C code)
 % #2 is whether there is a line break between here and the actuall beginning of
 %      the euouae block. 1 if there is a linebreak, 0 in the general case.
+% DEPRECATED
 \def\GreLastSyllableBeforeEUOUAE#1#2{%
-  \ifcase#2\ifcase\directlua{gregoriotex.is_ypos_different(#1)}\relax%
-    \GreLastOfLine%
-  \fi\fi %
 }%
 
-%% @desc Macro to make a few checks and call the right macros between
-%%       \endbeforebar, \endofword, \endofsyllable
-%% @arg#1 next syllable alignment type (#7:1 of \GreSyllable)
-%% @arg#2 next syllable alteration type (#7:2 of \GreSyllable)
-%% @arg#3 next syllable text
-%% @arg#4 end of word or not (#4 of \GreSyllable)
-\def\gre@syllable@end#1#2#3#4{%
-  \gre@trace{gre@syllable@end{#1}{#2}{#3}{#4}}%
-  % gre@count@temp@one holds 0 if next is a not bar, 1 if it is
-  \gre@count@temp@one=0%
-  \ifnum#2=0\relax %
-    \ifnum#1>9\relax %
-      \gre@count@temp@one=1%
-    \fi %
-  \fi %
-  \gre@debugmsg{syllablespacing}{ gre@count@temp@one = \the\gre@count@temp@one}%
-  \ifnum\gre@count@temp@one=1\relax %
-    \ifnum\gre@lastoflinecount=1\relax %
-      \gre@endofsyllable{0}{1}{1}%
-    \else %
-      % otherwise we call it with 1 only if there is no letters after (we can see it with nextbegindifference)
-      \setbox\gre@box@temp@width=\hbox{#3}%
-      \ifdim\wd\gre@box@temp@width=0pt\relax%
-        \gre@endofsyllable{0}{1}{1}%
-      \else %
-        \gre@endofsyllable{1}{1}{1}%
-      \fi %
-    \fi %
-  \else %
-    \ifnum\gre@lastoflinecount=1\relax %
-      \global\gre@lastoflinecount=2\relax %
-    \fi %
-    \gre@debugmsg{syllablespacing}{ calling endofsyllable with #4}%
-    \gre@endofsyllable{1}{#4}{0}%
-  \fi %
-  \gre@trace@end%
-}
-
-%% @desc Macro called at end of a syllable, adds a penalty and a space
-%% @arg#1 0 to only add the penalty, 1 otherwise
-%% @arg#2 0 if end of syllable, 1 if end of word
-%% @arg#3 1 if next syllable is a bar, 0 otherwise
-%%
-\def\gre@endofsyllable#1#2#3{%
-  \gre@trace{gre@endofsyllable{#1}{#2}{#3}}%
+%% @desc Macro called at end of a syllable, adds a penalty and a space.
+%% @arg#1 end of word or not (#4 of \GreSyllable)
+\def\gre@endofsyllable#1{%
+  \gre@trace{gre@endofsyllable{#1}}%
   \ifgre@eolshiftsenabled%
     %this shift will shorten the line somewhat to allow the lyrics to extend under the custos should TeX decide to insert a line break after the syllable being ended
     \GreNoBreak%
     \gre@calculate@eolshift{\gre@dimen@enddifference}%
     \kern -\gre@dimen@eolshift\relax%
   \fi%
-  \ifnum#3=1\relax %
-    \GreNoBreak %
-    \gre@debugmsg{syllablespacing}{ set penalty \the\gre@space@count@nobreakpenalty}%
-  \else %
-    \gre@count@temp@one=0\relax %
-    \gre@if@rewritesyllable{%
-      \GreNoBreak%
-    }{%
-      \ifnum#2=1\relax %
-        \gre@penalty{\the\gre@space@count@endofwordpenalty}%
-        \gre@debugmsg{syllablespacing}{ set penalty \the\gre@space@count@endofwordpenalty}%
-      \else %
-        \gre@penalty{\the\gre@space@count@endofsyllablepenalty}%
-        \gre@debugmsg{syllablespacing}{ set penalty \the\gre@space@count@endofsyllablepenalty}%
-      \fi %
-    }%
-    \gre@count@temp@one=0\relax %
-  \fi %
+  {\gre@attr@part=11
+  \ifnum#1=1\relax
+    \gre@penalty{\the\gre@space@count@endofwordpenalty}%
+    \gre@debugmsg{syllablespacing}{ set penalty \the\gre@space@count@endofwordpenalty}%
+  \else
+    \gre@penalty{\the\gre@space@count@endofsyllablepenalty}%
+    \gre@debugmsg{syllablespacing}{ set penalty \the\gre@space@count@endofsyllablepenalty}%
+  \fi}%
   \ifgre@eolshiftsenabled%
     %If the above penalties don't result in a line break, then we need to undo the eolshift to prevent the next syllable from overlapping with this one.  If the line break did occur, then this shift will occur at the beginning of a line and thus will be ignored automatically by TeX.
     \kern \gre@dimen@eolshift\relax%
     \GreNoBreak%
   \fi%
-  \ifnum#1=1\relax %
-    \ifgre@newbarspacing%
-      %the new bar spacing algorithms take care of this for us when the next syllable is a bar
-      \relax%
-    \else%
-      \gre@hskip\gre@skip@syllablefinalskip\relax%
-    \fi%
-    \ifnum#3=1\relax %
-      \GreNoBreak %
-    \else%
-      \ifgre@newbarspacing%
-        %the new bar spacing algorithm still needs the syllablefinalskip when the next syllable is not a bar
-        \gre@hskip\gre@skip@syllablefinalskip\relax%
-      \fi%
-    \fi %
-  \fi %
-  \relax%
+  {\gre@attr@skip@type=1
+   \gre@hskip0pt}%
   \gre@trace@end%
 }%
 
@@ -1248,29 +1088,40 @@
   \gre@debugmsg{general}{New bar syllable}%
   \gre@debugmsg{general}{}%
   \global\advance\gre@attr@syllable@id by 1\relax %
+  \gre@beginningofscorefalse
+  \gre@fixedtextformat{%
+  \directlua{gregoriotex.save_syllable_info('bar', #4)}%
+  }%
   \gre@possibleluahyphenafterthissyllablefalse %
   \gre@showhyphenafterthissyllablefalse %
   % the algorithm of this function is *extremely* complex, and has been much painful to write... good luck to understand.
   % the main goal is, when there is no text under the bar, to put the bar in the middle of the space between the last note of the previous syllable and the first note of the next syllable. But there are limits : a bar can't go very far above text. For example if there is "nuncncncncn" with a punctum on the u, the bar can't go above the fourth n, the most far position is the position where the end of the bar is above the end of the word. The same limitation applies for the syllable after the bar.
   % there are two different cases that have almost nothing in common : the case where there is something written under the bar, and the case where there is nothing.
-  % first of all we need to calculate previousenddifference, begindifference, enddifference and nextbegindifference.
+  % first of all we need to calculate begindifference and enddifference.
   #1%
-  \gre@calculate@textaligncenter{\gre@saved@syllable@endsyllablepart}{\gre@firstsyllablepart}{\gre@middlesyllablepart}{0}%
+  \gre@calculate@textaligncenter{\gre@firstsyllablepart}{\gre@middlesyllablepart}%
+  \directlua{gregoriotex.current_syllable().dash=4}%
+  \gre@attr@part=4
   \ifgre@showlyrics%
     \setbox\gre@box@syllabletext=\hbox{%
       \IfSubStr{\gre@debug}{,barspacing,}%
         % when debugging we add a zero-width line to mark the syllable bound
         {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
         {}% do nothing if not debugging
-      \gre@emit@syllabletext{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@emit@endsyllablepart}{#6}}%
+      \gre@fixedtextformat{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@endsyllablepart}{#6}}%
       \IfSubStr{\gre@debug}{,barspacing,}%
         % when debugging we add a zero-width line to mark the syllable bound
         {\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
         {}% do nothing if not debugging
-      }%
+    }%
   \else%
-    \setbox\gre@box@syllabletext=\box\voidb@x%
+    \ifnum\gre@lyrics@phantomwrapper>0\relax
+      \setbox\gre@box@syllabletext=\hbox{\gre@applyphantomwrapper{\gre@lyrics@phantomwrapper}{\gre@fixedtextformat{\gre@pointandclick{\gre@firstsyllablepart\gre@middlesyllablepart\gre@endsyllablepart}{#6}}}}%
+    \else
+      \setbox\gre@box@syllabletext=\hbox{}%
+    \fi
   \fi%
+  \unsetattribute{\gre@attr@part}%
   \gre@debugmsg{barspacing}{Width of bar text: \the\wd\gre@box@syllabletext}%
   \global\let\gre@saved@prelinedelay@newlinecommon\gre@newlinecommon %
   \global\let\gre@newlinecommon\gre@newlinecommondelayed %
@@ -1279,281 +1130,120 @@
   \gre@debugmsg{barspacing}{Width of bar line: \the\wd\gre@box@syllablenotes}%
   \gre@dimen@notesaligncenter=\dimexpr(\wd\gre@box@syllablenotes / 2)\relax %
   \gre@dimen@begindifference=\dimexpr(\gre@dimen@notesaligncenter - \gre@dimen@textaligncenter)\relax%
-  \gre@calculate@enddifference{\wd\gre@box@syllablenotes}{\wd\gre@box@syllabletext}{\gre@dimen@textaligncenter}{\gre@dimen@notesaligncenter}{1}%
+  \gre@calculate@enddifference{\wd\gre@box@syllablenotes}{\wd\gre@box@syllabletext}{\gre@dimen@textaligncenter}{\gre@dimen@notesaligncenter}%
   #5%
-  % if the next glyph has an alteration, check if it is suppressed;
-  % if so, pretend there's no alteration
-  \def\gre@nextalignment{\gre@arg@oftwo@first#7}%
-  \def\gre@nextalteration{\gre@arg@oftwo@second#7}%
-  \ifnum\gre@nextalteration>0\relax
-    \gre@alteration@isvisible{1}{\gre@nextalteration}%
-    \ifgre@alteration@isvisible
-    \else
-      \def\gre@nextalteration{0}%
-    \fi
-  \fi
-  \gre@calculate@nextbegindifference{\gre@emit@endsyllablepartfornextsyllable}{\gre@evaluatenextsyllable{\gre@nextfirstsyllablepart}}{\gre@evaluatenextsyllable{\gre@nextmiddlesyllablepart}}{\gre@evaluatenextsyllable{\gre@nextendsyllablepart}}{\gre@nextalignment}{\gre@nextalteration}%
-  \gre@unsetfixednexttextformat %
-  \gre@debugmsg{barspacing}{previousenddifference: \the\gre@dimen@previousenddifference}%
   \gre@debugmsg{barspacing}{begindifference: \the\gre@dimen@begindifference}%
   \gre@debugmsg{barspacing}{enddifference: \the\gre@dimen@enddifference}%
-  \gre@debugmsg{barspacing}{nextbegindifference: \the\gre@skip@nextbegindifference}%
-  \ifgre@newbarspacing%
-    %
-    % New bar spacing algorithm
-    %
-    \gre@calculate@barposition{#4}{\gre@nextalteration}%
-    \ifgre@textcleared%
-      \gre@clearsyllable{bar}%
-    \fi%
-    %now we can place the text and bar
-    %we're going to use the bar line to control positioning, so we need to start by getting to the end of the notes of the previous syllable
-    \ifdim\gre@dimen@adjustedpreviousenddifference < 0pt\relax%
-      %we need to move back to where the previous notes ended
-      \kern\gre@dimen@adjustedpreviousenddifference\relax%
-    \fi%
-    \GreNoBreak %
-    %move to the beginning of the text
-    \gre@hskip\glueexpr(\gre@skip@bar@allocation/2% right from end of previous notes to nominal middle of bar line
-      +\gre@dimen@bar@shift% from nominal middle of bar line to actual middle
-      -\wd\gre@box@syllablenotes/2% back up to beginning of bar line
-      +\gre@dimen@begindifference% from beginning of bar line to beginning of text
-      +\gre@space@skip@bar@rubber)\relax % the rubber component
-    \GreNoBreak %
-    % all that extra stuff (translations and the like)
-    #8%
-    \GreNoBreak %
-    %print the text, the raise is in case of a translation
-    \raise\gre@space@dimen@spacebeneathtext
-    \hbox attr \gre@attrid@part=4 {\unhcopy\gre@box@syllabletext}%
-    %and the code which handles translation centering
-    \ifgre@mustdotranslationcenterend%
-      % case of end of translation centering, we do it after the typesetting of the text
-      \gre@dotranslationcenterend %
-      \gre@mustdotranslationcenterendfalse%
-    \fi %
-    %move back to the beginning of the bar line
-    \kern\dimexpr(\gre@dimen@enddifference% move from end of text to end of bar line
-      -\wd\gre@box@syllablenotes)\relax % back up from end of bar line to beginning
-    \GreNoBreak%
-    \ifgre@shownotes%
-      \IfSubStr{\gre@debug}{,barspacing,}%
-        % when debugging we add a zero-width line to mark the syllable bound
-        {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-        {}% do nothing if not debugging
-      #9%
-      \IfSubStr{\gre@debug}{,barspacing,}%
-        % when debugging we add a zero-width line to mark the syllable bound
-        {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
-        {}% do nothing if not debugging
-    \fi%
-    \global\let\gre@newlinecommon\gre@saved@prelinedelay@newlinecommon %
-    \GreNoBreak%
-    % get into position to place the penalty
-    \ifdim\gre@dimen@enddifference < 0pt\relax%
-      % the text extends past the notes, so we need to get to the end of the text
-      \kern-\gre@dimen@enddifference%
-      \GreNoBreak%
-    \fi%
-    \ifgre@eolshiftsenabled%
-      \ifgre@endofscore%
-        \kern\glueexpr(-\gre@skip@bar@lastskip)\relax%
-      \else%
-        %this shift will shorten the line somewhat to allow the lyrics to extend under the custos should TeX decide to insert a line break after the syllable being ended
-        \gre@calculate@eolshift{\dimexpr(\gre@dimen@enddifference-\gre@skip@bar@lastskip)\relax }%
-        \gre@debugmsg{barspacing}{End of line shift: \the\gre@dimen@eolshift}%
-        \ifdim\gre@dimen@eolshift<\gre@skip@bar@lastskip %
-          \gre@dimen@eolshift=\gre@skip@bar@lastskip\relax %
-        \fi %
-        \kern\glueexpr(-\gre@dimen@eolshift)\relax%
-      \fi%
-    \fi%
-    % gre@count@temp@one is "forced end of line or last of score"
-    \gre@count@temp@one=0\relax %
-    \ifnum\gre@newlinearg=-1\else %
-      \gre@count@temp@one=1\relax %
-    \fi %
-    \ifnum\gre@lastoflinecount=1\relax %
-      \gre@count@temp@one=1\relax %
-    \fi %
-    \ifgre@endofscore %
-      \gre@count@temp@one=1\relax %
-    \fi %
-    % if no end of line or end of score
-    \ifnum\gre@count@temp@one=0\relax %
-      % add the penalty
-      \gre@debugmsg{barspacing}{after bar penalty: \the\gre@space@count@endafterbarpenalty}%
-      \gre@penalty{\the\gre@space@count@endafterbarpenalty}%
-      \ifgre@eolshiftsenabled%
-        \ifgre@endofscore\else%
-          %If the above penalties don't result in a line break, then we need to undo the eolshift to prevent the next syllable from overlapping with this one.  If the line break did occur, then this shift will occur at the beginning of a line and thus will be ignored automatically by TeX.
-          \kern \dimexpr(\gre@dimen@eolshift)\relax%
-          \GreNoBreak%
-        \fi%
-      \fi%
-      \ifdim\gre@dimen@enddifference < 0pt\relax%
-        %undo the earlier shift
-        \kern\gre@dimen@enddifference%
-        \GreNoBreak%
-      \fi%
-      % adjustment for alterations:
-      \kern-\gre@skip@alterationshift %
-      %move to the beginning of the notes of the next syllable
-      \gre@hskip\glueexpr(-\wd\gre@box@syllablenotes/2% back up to middle of notes
-        -\gre@dimen@bar@shift% go back from actual middle to nominal middle of bar line
-        +\gre@skip@bar@allocation/2% go from nominal middle to the start of the next notes
-        +\gre@space@skip@bar@rubber)\relax % the rubber component
-      \ifdim\gre@skip@nextbegindifference < 0pt\relax%
-        %we need to move back to where the text for the next syllable should start
-        \GreNoBreak %
-        \kern\gre@skip@nextbegindifference\relax%
-      \fi%
-    \else %
-      \ifgre@endofscore %
-        \gre@localleftbox{}%
-      \else %
-        \ifnum\gre@newlinearg=-1\else %
-          \gre@debugmsg{barspacing}{calling new line with argument: \gre@newlinearg}%
-          \gre@newlinecommon{\gre@newlinearg}{1}%
-        \fi %
-      \fi %
-    \fi%
+  \ifgre@textcleared
+    % Insert a zero kern that will be adjusted in the Lua function syllable_clearing.
+    {\gre@attr@skip@type=5 \kern0pt}%
+  \fi
+  \GreNoBreak
+  \ifgre@newbarspacing
+    \gre@hskip\glueexpr\gre@space@skip@bar@rubber
+  \fi
+  % From left edge of syllable to left edge of text
+  {\gre@attr@skip@type=2
+  \ifdim\gre@dimen@begindifference>0pt
+    \kern\gre@dimen@begindifference
+  \else
+    \kern0pt
+  \fi}%
+  \GreNoBreak
+  % all that extra stuff (translations and the like)
+  #8%
+  \GreNoBreak
+  %print the text, the raise is in case of a translation
+  \raise\gre@space@dimen@spacebeneathtext
+  \copy\gre@box@syllabletext
+  %and the code which handles translation centering
+  \ifgre@mustdotranslationcenterend
+    % case of end of translation centering, we do it after the typesetting of the text
+    \gre@dotranslationcenterend
+    \gre@mustdotranslationcenterendfalse
+  \fi
+  %move back to the beginning of the bar line
+  {\gre@attr@skip@type=3
+  \kern\dimexpr(\gre@dimen@enddifference% move from end of text to end of bar line
+    -\wd\gre@box@syllablenotes)}% back up from end of bar line to beginning
+  \GreNoBreak
+  \gre@attr@part=10
+  % In case there are no notes, ensure that there is at least one
+  % box with the attribute.
+  \ifdim\wd\gre@box@syllablenotes=0pt
+    \hbox{}%
+  \fi
+  \ifgre@shownotes
+    \IfSubStr{\gre@debug}{,barspacing,}%
+      % when debugging we add a zero-width line to mark the syllable bound
+      {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
+      {}% do nothing if not debugging
+    #9%
+    \IfSubStr{\gre@debug}{,barspacing,}%
+      % when debugging we add a zero-width line to mark the syllable bound
+      {\raise 12pt\hbox to 0pt{\rule{0.4pt}{12pt}\hss}}%
+      {}% do nothing if not debugging
   \else%
-    %
-    % Old spacing algorithm
-    %
-    %This is the old algorithm.  I've kept it in case people still want to use it.
-    \gre@punctummoraadjustment%
-    \ifgre@textcleared%
-      \gre@clearsyllable{bar}%
-    \fi%
-    % then we check if there is something to write
-    \global\let\gre@newlinecommon\gre@saved@prelinedelay@newlinecommon %
-    \gre@debugmsg{ifdim}{ wd(gre@box@syllabletext) = 0pt}%
-    \ifdim\wd\gre@box@syllabletext = 0 pt\relax %
-      % the most difficult case : when there is nothing to write
-      % first we need to determine the real space that there will be between the notes. Here again it is not so simple... let's consider these two kinds of spaces :
-      %% 1/ the minimal space between a note and the bar + the width of the bar + the minimal space between the bar and the note (that's the global idea, in fact there are nuances) : we assign skip@temp@three to it
-      %% 2/ enddifference + begindifference + space between notes and word : we assign skip@temp@two to it
-      \gre@skip@temp@three=\glueexpr(\gre@space@skip@notebarspace %
-        + \gre@space@skip@notebarspace %
-        + \wd\gre@box@syllablenotes)\relax %
-      % now let's get skip@temp@two
-      \gre@debugmsg{ifdim}{ nextbegindifference < 0pt}%
-      \ifdim\gre@skip@nextbegindifference < 0 pt\relax%
-        \gre@skip@temp@two=-\gre@skip@nextbegindifference\relax%
-      \else %
-        \gre@skip@temp@two=0 pt\relax%
-      \fi %
-      \gre@debugmsg{ifdim}{ adjustedpreviousenddifference < 0pt}%
-      \ifdim\gre@dimen@adjustedpreviousenddifference < 0 pt\relax%
-        \advance\gre@skip@temp@two by %
-          \glueexpr(-\gre@dimen@adjustedpreviousenddifference %
-          + \gre@space@skip@interwordspacetext)\relax%
-      \else %
-        \advance\gre@skip@temp@two by \gre@space@skip@interwordspacenotes\relax%
-      \fi%
-      % we take the max of it, then we divide it by two and we substract half of the width of the bar
-      \gre@debugmsg{ifdim}{ temp@skip@three < temp@skip@two}%
-      \ifdim\gre@skip@temp@three <\gre@skip@temp@two %
-        \gre@skip@temp@three=\gre@skip@temp@two %
-      \fi %
-      \divide\gre@skip@temp@three by 2\relax %
-      \advance\gre@skip@temp@three by \dimexpr(\wd\gre@box@syllablenotes / -2)\relax %
-      % now we have our skipone
-      \gre@skip@temp@two=\gre@skip@temp@three %
-      \gre@debugmsg{ifdim}{ adjustedpreviousenddifference < 0pt}%
-      \ifdim\gre@dimen@adjustedpreviousenddifference < 0 pt\relax%
-        \advance\gre@skip@temp@two by \gre@dimen@adjustedpreviousenddifference\relax%
-      \fi %
-      \GreNoBreak %
-      \gre@debugmsg{ifdim}{ temp@skip@two > -wd(gre@box@syllablenotes)}%
-      \ifdim\gre@skip@temp@two > -\wd\gre@box@syllablenotes %
-        \kern\gre@skip@temp@two %
-      \else %
-        \gre@skip@temp@one = -\wd\gre@box@syllablenotes %
-        \kern\gre@skip@temp@one%
-      \fi %
-      \GreNoBreak %
-      #8\relax %
-      \ifgre@mustdotranslationcenterend%
-        % case of end of translation centering, we do it after the typesetting of the text
-        \gre@dotranslationcenterend %
-        \gre@mustdotranslationcenterendfalse%
-      \fi %
-      \ifgre@shownotes%
-        #9\relax %
-      \fi%
-      \gre@penalty{\the\gre@space@count@endafterbaraltpenalty }% TODO: isn't it a bit buggy?
-      % end of same code as syllable
-      \ifnum\gre@lastoflinecount=1\relax %
-        \global\gre@lastoflinecount=2\relax %
-      \else %
-        \gre@debugmsg{ifdim}{ temp@skip@two < -wd(gre@box@syllablenotes)}%
-        \ifdim\gre@skip@temp@two < -\wd\gre@box@syllablenotes %
-          \gre@debugmsg{ifdim}{ nextbegindifference > 0pt}%
-          \ifdim\gre@skip@nextbegindifference > 0 pt\relax%
-            \gre@skip@temp@one = \gre@space@skip@interwordspacetext\relax%
-            \gre@hskip\gre@skip@temp@one %
-          \else % \ifdim\gre@skip@nextbegindifference > 0 pt
-            \gre@skip@temp@one = \gre@space@skip@interwordspacetext\relax%
-            \gre@hskip\gre@skip@temp@one %
-          \fi %
-        \else %
-          \gre@skip@temp@two=\gre@skip@temp@three %
-          \gre@debugmsg{ifdim}{ nextbegindifference < 0pt}%
-          \ifdim\gre@skip@nextbegindifference < 0 pt\relax%
-            \advance\gre@skip@temp@two by \gre@skip@nextbegindifference\relax%
-          \fi %
-          \gre@debugmsg{ifdim}{ temp@skip@two > -wd(gre@box@syllablenotes)}%
-          \ifdim\gre@skip@temp@two > -\wd\gre@box@syllablenotes %
-            \kern\gre@skip@temp@two %
-          \else % \ifdim\gre@dimen@temp@five > -\wd\gre@box@syllablenotes
-            \gre@skip@temp@one = -\wd\gre@box@syllablenotes %
-            \gre@hskip\gre@skip@temp@one %
-          \fi %
-        \fi %
-      \fi %
-    % then the most simple : the case where there is something to write under the bar. We just need to adjust the spaces.
-    \else %ifdim\wd\gre@box@syllabletext = 0 pt
-      #8\relax %
-      \raise\gre@space@dimen@spacebeneathtext \copy\gre@box@syllabletext %
-      \ifgre@mustdotranslationcenterend%
-        % case of end of translation centering, we do it after the typesetting of the text
-        \gre@dotranslationcenterend %
-        \gre@mustdotranslationcenterendfalse%
-      \fi %
-      \gre@skip@temp@one = -\wd\gre@box@syllabletext %
-      \kern\gre@skip@temp@one %
-      \gre@skip@temp@one = -\gre@dimen@begindifference\relax%
-      \kern\gre@skip@temp@one %
-      \ifgre@shownotes%
-        #9%
-      \fi%
-      \gre@debugmsg{ifdim}{ enddifference < 0pt}%
-      \ifdim\gre@dimen@enddifference <0pt\relax%
-        %% important, else we are not really at the end of the syllable
-        \gre@skip@temp@one = -\gre@dimen@enddifference\relax%
-        \kern\gre@skip@temp@one %
-      \fi%
-      % end of same code as syllable
-      \ifnum\gre@lastoflinecount=1\relax %
-        \global\gre@lastoflinecount=2\relax %
-        \gre@endafterbar{0}%
-      \else %
-        \global\gre@lastoflinecount=0\relax %
-        \gre@endafterbar{1}%
-      \fi %
-      %and that's it !!
-    \fi %
+    \ifnum\gre@notes@phantomwrapper>0\relax
+      \gre@applyphantomwrapper{\gre@notes@phantomwrapper}{#9}%
+    \else
+      \gre@check@nabc@needsspacing
+      \ifgre@nabc@needsspacing
+        % NABC visible: render with tight (NABC-only) spacing
+        \gre@notes@rendernabc@tight{#9}%
+        % Apply per-syllable NABC kern (computed in \gre@syllablenotes)
+        \ifdim\gre@dimen@nabc@extrakern>0pt\relax
+          \kern\gre@dimen@nabc@extrakern
+        \fi
+      \else
+        % Notes disabled: render NABC without affecting spacing
+        \hbox to 0pt{\gre@notes@rendernabc{#9}\hss}%
+      \fi
+    \fi
   \fi%
-  \gre@push@endsyllable{#6}\relax %
+  \unsetattribute{\gre@attr@part}%
+  \global\let\gre@newlinecommon\gre@saved@prelinedelay@newlinecommon
+  \GreNoBreak
+  % get into position to place the penalty
+  {\gre@attr@skip@type=4
+  \ifdim\gre@dimen@enddifference < 0pt\relax
+    % the text extends past the notes, so we need to get to the end of the text
+    \kern-\gre@dimen@enddifference
+  \else
+    \kern0pt
+  \fi}%
+  \GreNoBreak
+  % gre@count@temp@one is "forced end of line or last of score"
+  \gre@count@temp@one=0\relax
+  \ifnum\gre@newlinearg=-1\else
+    \gre@count@temp@one=1\relax
+  \fi
+  \ifgre@endofscore
+    \gre@count@temp@one=1\relax
+  \fi
+  % if no end of line or end of score
+  \ifnum\gre@count@temp@one=0\relax
+    % add the penalty
+    \gre@debugmsg{barspacing}{after bar penalty: \the\gre@space@count@endafterbarpenalty}%
+    {\gre@attr@part=11
+    \gre@penalty{\the\gre@space@count@endafterbarpenalty}}%
+  \else
+    \ifgre@endofscore
+      \localleftbox{}%
+    \else
+      \ifnum\gre@newlinearg=-1\else
+        \gre@debugmsg{barspacing}{calling new line with argument: \gre@newlinearg}%
+        \gre@newlinecommon{\gre@newlinearg}{1}%
+      \fi
+    \fi
+  \fi
+  {\gre@attr@skip@type=1\gre@hskip0pt}%
   \global\gre@dimen@notesaligncenter= 0 pt\relax % very important, see flat and natural
   \gre@unsetfixedtextformat %
   \ifgre@blockeolcustos\ifnum\gre@insidediscretionary=0\relax %
-     \gre@localrightbox{}%
+     \localrightbox{}%
   \fi\fi %
-  \relax%
+  \directlua{gregoriotex.save_post_syllable()}%
   \gre@trace@end%
 }
 
@@ -1602,7 +1292,6 @@
 %% #5 - Three syllable parts where there is no separated initial
 %% #6 - Extra macros to run if there is an initial
 \def\GreSetFirstSyllableText#1#2#3#4#5#6{%
-  \gre@printcommentary%
   \ifcase\gre@count@initiallines\relax % no initial
     \gre@noinitial %
     \gre@setfirstsyllabletext#5{#1}{#2#3}{}%
@@ -1635,6 +1324,7 @@
 %%      populate \gre@opening@syllabletext (even if that should be empty)
 \def\GreScoreOpening#1#2#3#4#5{%
   #3\relax % fixed styles, etc.
+  \gre@printcommentary
   #5\relax % should emit the initial
   #1\relax % score reference, voice info, etc.
   #2\relax % initial clef, etc.
